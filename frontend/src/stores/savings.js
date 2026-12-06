@@ -358,11 +358,13 @@ export const useSavingsStore = defineStore('savings', () => {
     }
   }
 
-  async function deleteAccountEvent(eventId) {
+  // `knownEvent` lets callers that hold the event outside `accountEvents` (the month-grouped
+  // history dialog) still get the account balance adjusted.
+  async function deleteAccountEvent(eventId, knownEvent = null) {
     loading.value = true
     error.value = null
     try {
-      const event = accountEvents.value.find(e => e.id === eventId)
+      const event = knownEvent || accountEvents.value.find(e => e.id === eventId)
       await savingsApi.deleteAccountEvent(eventId)
       accountEvents.value = accountEvents.value.filter(e => e.id !== eventId)
       if (event) {

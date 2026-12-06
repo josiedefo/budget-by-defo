@@ -182,6 +182,83 @@ class SavingsAccountServiceTest {
         verify(savingsAccountEventRepository, times(1)).save(any(SavingsAccountEvent.class));
     }
 
+    // ── Month-grouped history ──
+
+    private SavingsAccountEvent dated(SavingsAccountEventType type, String amount, LocalDate date, String note) {
+        SavingsAccountEvent e = event(type, amount);
+        e.setEventDate(date);
+        e.setNote(note);
+        return e;
+    }
+
+    private void givenHistory() {
+        when(savingsAccountRepository.findById(1L)).thenReturn(Optional.of(account));
+        when(savingsAccountEventRepository.findByAccountIdOrderByDateAsc(1L)).thenReturn(List.of(
+                dated(SavingsAccountEventType.DEPOSIT, "100.00", LocalDate.of(2025, 12, 20), "Initial"),
+                dated(SavingsAccountEventType.DEPOSIT, "50.00", LocalDate.of(2026, 1, 5), "Paycheck"),
+                dated(SavingsAccountEventType.WITHDRAWAL, "30.00", LocalDate.of(2026, 1, 20), "Vet bill"),
+                dated(SavingsAccountEventType.DEPOSIT, "200.00", LocalDate.of(2026, 3, 1), "Paycheck")));
+    }
+
+    @Test
+    void getEventMonths_summarizesPerMonthNewestFirst() {
+        givenHistory();
+
+        var result = service.getEventMonths(1L, null);
+
+        assertThat(result.getYears()).containsExactly(2026, 2025);
+        assertThat(result.getMonths()).extracting("month").containsExactly("2026-03", "2026-01", "2025-12");
+        var jan = result.getMonths().get(1);
+        assertThat(jan.getCount()).isEqualTo(2);
+        assertThat(jan.getTotalDeposits()).isEqualByComparingTo("50.00");
+        assertThat(jan.getTotalWithdrawals()).isEqualByComparingTo("30.00");
+        assertThat(jan.getEndBalance()).isEqualByComparingTo("120.00");
+        assertThat(result.getMonths().get(0).getEndBalance()).isEqualByComparingTo("320.00");
+    }
+
+    @Test
+    void getEventMonths_yearFilterLimitsMonthsButKeepsAllYears() {
+        givenHistory();
+
+        var result = service.getEventMonths(1L, 2026);
+
+        assertThat(result.getYears()).containsExactly(2026, 2025);
+        assertThat(result.getMonths()).extracting("month").containsExactly("2026-03", "2026-01");
+        // balance is still cumulative across the excluded 2025 event
+        assertThat(result.getMonths().get(1).getEndBalance()).isEqualByComparingTo("120.00");
+    }
+
+    @Test
+    void getEventsForAccount_monthFilterKeepsFullHistoryBalances() {
+        givenHistory();
+
+        List<SavingsAccountEventDTO> result = service.getEventsForAccount(1L, "2026-01", null);
+
+        assertThat(result).hasSize(2);
+        assertThat(result.get(0).getNote()).isEqualTo("Vet bill");
+        assertThat(result.get(0).getBalanceAfter()).isEqualByComparingTo("120.00");
+        assertThat(result.get(1).getBalanceAfter()).isEqualByComparingTo("150.00");
+    }
+
+    @Test
+    void getEventsForAccount_searchMatchesNotesCaseInsensitively() {
+        givenHistory();
+
+        List<SavingsAccountEventDTO> result = service.getEventsForAccount(1L, null, "PAYCHECK");
+
+        assertThat(result).extracting(SavingsAccountEventDTO::getBalanceAfter)
+                .usingComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+                .containsExactly(new BigDecimal("320.00"), new BigDecimal("150.00"));
+    }
+
+    @Test
+    void getEventsForAccount_badMonthFormat_throws() {
+        givenHistory();
+
+        assertThatThrownBy(() -> service.getEventsForAccount(1L, "January", null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private Transaction transaction(Long id, String amount) {
         Transaction tx = new Transaction();
         tx.setId(id);

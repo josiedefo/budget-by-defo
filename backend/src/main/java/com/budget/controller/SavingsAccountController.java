@@ -1,6 +1,7 @@
 package com.budget.controller;
 
 import com.budget.dto.AccountDepositRequest;
+import com.budget.dto.AccountEventMonthsDTO;
 import com.budget.dto.AccountWithdrawalRequest;
 import com.budget.dto.BulkLinkBudgetItemRequest;
 import com.budget.dto.BulkLinkResult;
@@ -62,8 +63,18 @@ public class SavingsAccountController {
     }
 
     @GetMapping("/{id}/events")
-    public List<SavingsAccountEventDTO> getAccountEvents(@PathVariable Long id) {
-        return savingsAccountService.getEventsForAccount(id);
+    public List<SavingsAccountEventDTO> getAccountEvents(
+            @PathVariable Long id,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) String q) {
+        return savingsAccountService.getEventsForAccount(id, month, q);
+    }
+
+    @GetMapping("/{id}/event-months")
+    public AccountEventMonthsDTO getAccountEventMonths(
+            @PathVariable Long id,
+            @RequestParam(required = false) Integer year) {
+        return savingsAccountService.getEventMonths(id, year);
     }
 
     @PostMapping("/{id}/deposit")

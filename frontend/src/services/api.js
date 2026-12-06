@@ -175,7 +175,10 @@ export const savingsApi = {
   updateAccount(id, data) { return api.put(`/savings/accounts/${id}`, data) },
   deleteAccount(id) { return api.delete(`/savings/accounts/${id}`) },
   getPoolBalance() { return api.get('/savings/accounts/pool-balance') },
-  getAccountEvents(accountId) { return api.get(`/savings/accounts/${accountId}/events`) },
+  // params (optional): { month: 'yyyy-MM', q: 'note text' }
+  getAccountEvents(accountId, params) { return api.get(`/savings/accounts/${accountId}/events`, { params }) },
+  // Per-month rollups + years with events; params (optional): { year }
+  getAccountEventMonths(accountId, params) { return api.get(`/savings/accounts/${accountId}/event-months`, { params }) },
   depositToAccount(accountId, data) { return api.post(`/savings/accounts/${accountId}/deposit`, data) },
   withdrawFromAccount(accountId, data) { return api.post(`/savings/accounts/${accountId}/withdrawal`, data) },
   updateAccountEvent(eventId, data) { return api.put(`/savings/accounts/events/${eventId}`, data) },

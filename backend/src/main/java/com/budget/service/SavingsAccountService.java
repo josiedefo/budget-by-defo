@@ -1,6 +1,8 @@
 package com.budget.service;
 
 import com.budget.dto.AccountDepositRequest;
+import com.budget.dto.AccountEventMonthSummaryDTO;
+import com.budget.dto.AccountEventMonthsDTO;
 import com.budget.dto.AccountWithdrawalRequest;
 import com.budget.dto.BulkLinkBudgetItemRequest;
 import com.budget.dto.BulkLinkResult;
@@ -25,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -144,12 +148,75 @@ public class SavingsAccountService {
     }
 
     public List<SavingsAccountEventDTO> getEventsForAccount(Long accountId) {
+        return getEventsForAccount(accountId, null, null);
+    }
+
+    /**
+     * Newest-first events, optionally limited to one month (yyyy-MM) and/or a case-insensitive
+     * note search. Running balances are always computed over the full history first, so
+     * {@code balanceAfter} stays correct on filtered results.
+     */
+    public List<SavingsAccountEventDTO> getEventsForAccount(Long accountId, String month, String q) {
+        List<SavingsAccountEventDTO> dtos = computeEventsChronologically(accountId);
+
+        if (month != null && !month.isBlank()) {
+            YearMonth ym;
+            try {
+                ym = YearMonth.parse(month);
+            } catch (DateTimeParseException e) {
+                throw new IllegalArgumentException("month must be formatted yyyy-MM: " + month);
+            }
+            dtos = dtos.stream()
+                    .filter(d -> YearMonth.from(d.getEventDate()).equals(ym))
+                    .collect(Collectors.toList());
+        }
+        if (q != null && !q.isBlank()) {
+            String needle = q.trim().toLowerCase();
+            dtos = dtos.stream()
+                    .filter(d -> d.getNote() != null && d.getNote().toLowerCase().contains(needle))
+                    .collect(Collectors.toList());
+        }
+
+        List<SavingsAccountEventDTO> result = new java.util.ArrayList<>(dtos);
+        java.util.Collections.reverse(result);
+        return result;
+    }
+
+    public AccountEventMonthsDTO getEventMonths(Long accountId, Integer year) {
+        List<SavingsAccountEventDTO> events = computeEventsChronologically(accountId);
+
+        java.util.TreeMap<YearMonth, AccountEventMonthSummaryDTO> byMonth = new java.util.TreeMap<>();
+        java.util.TreeSet<Integer> years = new java.util.TreeSet<>();
+        for (SavingsAccountEventDTO e : events) {
+            YearMonth ym = YearMonth.from(e.getEventDate());
+            years.add(ym.getYear());
+            if (year != null && ym.getYear() != year) {
+                continue;
+            }
+            AccountEventMonthSummaryDTO s = byMonth.computeIfAbsent(ym,
+                    k -> new AccountEventMonthSummaryDTO(k.toString(), 0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));
+            s.setCount(s.getCount() + 1);
+            if (e.getEventType() == SavingsAccountEventType.DEPOSIT) {
+                s.setTotalDeposits(s.getTotalDeposits().add(e.getAmount()));
+            } else {
+                s.setTotalWithdrawals(s.getTotalWithdrawals().add(e.getAmount()));
+            }
+            // events are chronological, so the last one seen for a month wins
+            s.setEndBalance(e.getBalanceAfter());
+        }
+
+        List<AccountEventMonthSummaryDTO> months = new java.util.ArrayList<>(byMonth.values());
+        java.util.Collections.reverse(months);
+        return new AccountEventMonthsDTO(new java.util.ArrayList<>(years.descendingSet()), months);
+    }
+
+    /** Oldest-first events with balanceAfter recomputed so it's correct regardless of insertion order. */
+    private List<SavingsAccountEventDTO> computeEventsChronologically(Long accountId) {
         savingsAccountRepository.findById(accountId)
                 .orElseThrow(() -> new EntityNotFoundException("Savings account not found: " + accountId));
 
         List<SavingsAccountEvent> events = savingsAccountEventRepository.findByAccountIdOrderByDateAsc(accountId);
 
-        // Recompute balanceAfter chronologically so it's correct regardless of insertion order
         BigDecimal running = BigDecimal.ZERO;
         List<SavingsAccountEventDTO> dtos = new java.util.ArrayList<>();
         for (SavingsAccountEvent event : events) {
@@ -160,8 +227,6 @@ public class SavingsAccountService {
             dto.setBalanceAfter(running);
             dtos.add(dto);
         }
-
-        java.util.Collections.reverse(dtos);
         return dtos;
     }
 
