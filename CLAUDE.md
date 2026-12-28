@@ -122,6 +122,19 @@ register one. Run the backend, then `npm run preview` (port 4173, proxies `/api`
 
 ---
 
+## Feature Pipeline (Claude agents)
+
+`/budget-feature <request>` runs four agents from `.claude/agents/`: **planner** (spec in `docs/specs/`) → *user
+approves the spec* → **coder** → **tester** → **reviewer**. Failures go back to the coder for at most 2
+rounds. Nothing is committed without the user's say.
+
+Role limits are enforced by `.claude/hooks/agent-guard.mjs`, not just by prompts: the tester can write only
+test files, the coder cannot touch tests, specs or committed changelogs, and shell access is an allowlist.
+If a legitimate command is blocked, extend the allowlist there. Run
+`node --test .claude/hooks/agent-guard.test.mjs` after changing it.
+
+---
+
 ## Database Migrations (Liquibase)
 
 Changelogs live in `backend/src/main/resources/db/changelog/`. Always add new YAML files and include them in `db.changelog-master.yaml`. Never reuse a changeSet `id`.

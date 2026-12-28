@@ -18,5 +18,22 @@
       "PowerShell(.\\deploy.ps1*)",
       "PowerShell(.\\\\deploy.ps1)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/agent-guard.mjs"
+            ],
+            "timeout": 20
+          }
+        ]
+      }
+    ]
   }
 }
