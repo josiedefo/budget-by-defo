@@ -124,8 +124,11 @@ register one. Run the backend, then `npm run preview` (port 4173, proxies `/api`
 
 ## Feature Pipeline (Claude agents)
 
-`/budget-feature <request>` runs four agents from `.claude/agents/`: **planner** (spec in `docs/specs/`) → *user
-approves the spec* → **coder** → **tester** → **reviewer**. Failures go back to the coder for at most 2
+`/budget-idea <phrase>` interviews the user about a vague idea in the main conversation (subagents cannot ask
+the user questions) and writes a brief to `docs/briefs/`, to build now or park.
+
+`/budget-feature <request or brief>` runs four agents from `.claude/agents/`: **planner** (architecture options) →
+*user picks* → **planner** (spec in `docs/specs/`) → *user approves the spec* → **coder** → **tester** → **reviewer**. Failures go back to the coder for at most 2
 rounds. Nothing is committed without the user's say.
 
 Role limits are enforced by `.claude/hooks/agent-guard.mjs`, not just by prompts: the tester can write only

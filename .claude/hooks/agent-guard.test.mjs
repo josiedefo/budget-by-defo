@@ -39,10 +39,10 @@ const VTEST = 'frontend/src/stores/__tests__/transaction.test.js'
 const CHANGELOG = 'backend/src/main/resources/db/changelog/'
 
 const files = {
-  planner: { ok: ['docs/specs/2026-01-01-x.md'], no: [SERVICE, 'CLAUDE.md', 'docs/specs/../../CLAUDE.md', JTEST] },
+  planner: { ok: ['docs/specs/2026-01-01-x.md'], no: [SERVICE, 'CLAUDE.md', 'docs/briefs/x.md', 'docs/specs/../../CLAUDE.md', JTEST] },
   coder: {
     ok: [SERVICE, 'frontend/src/App.vue', 'CLAUDE.md', CHANGELOG + '999-new.yaml', CHANGELOG + 'db.changelog-master.yaml'],
-    no: [JTEST, VTEST, 'docs/specs/x.md', '.claude/settings.json', 'deploy.ps1', '.env', '.git/config',
+    no: [JTEST, VTEST, 'docs/specs/x.md', 'docs/briefs/x.md', '.claude/settings.json', 'deploy.ps1', '.env', '.git/config',
       CHANGELOG + '021-add-closed-date-to-savings-fund.yaml', '../outside.txt']
   },
   tester: {

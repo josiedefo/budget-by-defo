@@ -1,7 +1,7 @@
 ---
 name: budget-feature
-description: Build a feature through the planner, coder, tester and reviewer agents, with user approval of the spec.
-argument-hint: "[what you want built]"
+description: Build a feature through the planner, coder, tester and reviewer agents, with user choice of approach and approval of the spec.
+argument-hint: "[what you want built, or a docs/briefs/ file]"
 disable-model-invocation: true
 ---
 
@@ -14,25 +14,37 @@ spawn the four project agents below. Run them one at a time, waiting for each re
 code, test or review yourself, and you do not patch an agent's work: route problems to the agent that owns
 them. Do not pass a `model` when spawning; each agent's file sets it.
 
-If the request is empty, ask what to build and stop.
+If you were sent here from `/budget-idea`, the request is the brief it wrote.
+
+If the request is empty, show any `docs/briefs/` files with `Status: Parked`, ask what to build and stop.
+
+If the request is not a brief and is too vague to tell what the user would see or do, offer the interview
+first. If they accept, read `.claude/skills/budget-idea/SKILL.md` and follow it. If they decline, carry on.
 
 If any agent reports `GUARD INACTIVE`, stop the pipeline and tell the user: the role limits are not being
 enforced. Likely causes are the hook missing from `.claude/settings.json` or `node` not being on the PATH.
 
 ## 0. Prepare
 
-1. Run `git status --porcelain`. If there are uncommitted changes, ask the user whether to commit them,
-   stash them or stop. Otherwise the review would mix them into this feature.
+1. Run `git status --porcelain`. If there are uncommitted changes outside `docs/briefs/`, ask the
+   user whether to commit them, stash them or stop. Otherwise the review would mix them into this feature.
 2. If on `main`, create and switch to `feature/<slug>`. If on another branch, ask whether to use it.
 3. Record the base commit: `git rev-parse HEAD`.
+4. If building from a brief, change its `Status` to `Building`.
 
 ## 1. Plan: `planner`
 
-Send the request verbatim, any context from this conversation, and the spec path
-`docs/specs/<today>-<slug>.md`.
+**Options.** Ask for OPTIONS. Send the brief's path or the request verbatim, plus any context from this
+conversation. Then:
+- Two or three options: show them all, keeping the trade-offs and the recommendation, and ask the user to
+  pick. **Wait for the choice.** They may also combine options or ask for another.
+- `SINGLE APPROACH`: tell the user in a sentence or two and carry on.
 
-If it returns open questions, ask the user, giving the planner's recommendations. Send the answers back
-to the same planner (SendMessage, or a new planner with the spec path) and repeat until none are left.
+**Spec.** Send the choice to the same planner (SendMessage, or a new planner with the full option text) and
+ask for SPEC at `docs/specs/<today>-<slug>.md`.
+
+If either reply has open questions, ask the user, giving the planner's recommendations. Send the answers
+back to the same planner and repeat until none are left.
 
 ## 2. Approval: STOP
 
@@ -82,4 +94,7 @@ Tell the user, briefly:
 - fix rounds used and what they fixed
 - open MINOR findings and what to check by hand
 
-Leave everything uncommitted and ask whether to commit. Never push, merge or deploy unless asked.
+If there was a brief, change its `Status` to `Built` once the reviewer has approved.
+
+Leave everything uncommitted and ask whether to commit, including this feature's brief and spec but no
+other parked briefs. Never push, merge or deploy unless asked.

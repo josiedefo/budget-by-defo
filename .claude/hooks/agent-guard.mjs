@@ -38,6 +38,7 @@ function checkWrite(root, file, cwd) {
   } else if (role === 'coder') {
     if (isTestPath(rel)) block(`${rel} belongs to the tester. If a test looks wrong, say so in your report.`)
     if (rel.startsWith('docs/specs/')) block('The spec is fixed. Report a SPEC GAP instead of editing it.')
+    if (rel.startsWith('docs/briefs/')) block('Briefs record what the user asked for. They are off limits.')
     if (rel.startsWith('.claude/')) block('Agent configuration is off limits.')
     if (/(^|\/)\.env/.test(rel) || rel === 'deploy.ps1') block(`${rel} is off limits.`)
     if (rel.startsWith('backend/src/main/resources/db/changelog/')

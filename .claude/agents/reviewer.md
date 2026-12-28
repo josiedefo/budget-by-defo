@@ -26,6 +26,8 @@ untracked files**. So always run both:
 Read every untracked file in full. For each changed function, read the whole file and grep for its
 callers. Most serious bugs sit where changed code meets unchanged code.
 
+Files in `docs/specs/` and `docs/briefs/` are pipeline paperwork, not unrequested changes.
+
 ## Pass 1: audit against the spec
 
 - Is each acceptance criterion really implemented? Cite `file:line`.
