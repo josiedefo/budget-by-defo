@@ -33,7 +33,7 @@ budget-by-defo/
 
 ## Tech Stack
 
-- **Backend**: Java 25, Spring Boot 4.1, Spring Data JPA, Liquibase 5, PostgreSQL 17
+- **Backend**: Java 25, Spring Boot 4.1, Spring Data JPA, Spring Security (Google sign-in), Spring Session JDBC, Liquibase 5, PostgreSQL 17
 - **Frontend**: Vue 3, Vuetify 4, Pinia 4, Vue Router 5, Axios, Vite 8
 
 ---
@@ -52,6 +52,10 @@ cd backend
 mvn spring-boot:run
 ```
 Runs on http://localhost:8080
+
+Maven runs need no sign-in: the Spring Boot Maven plugin (and surefire, for tests) sets `budget.auth.local-mode=true`.
+It does not come from a profile, so `-Dspring-boot.run.profiles=neon` is local mode too. Starting `BudgetApplication`
+directly (e.g. from an IDE) needs `BUDGET_AUTH_LOCAL_MODE=true`.
 
 ### Frontend
 ```bash
@@ -75,6 +79,11 @@ powershell.exe -ExecutionPolicy Bypass -File ".\deploy.ps1"
 Or type `/deploy` in Claude Code. The script handles ECR auth, Docker build/push, and App Runner redeployment.
 
 > **AWS session note**: If the deploy fails with "session has expired", run `aws login` first, then re-run.
+
+App Runner must have `BUDGET_AUTH_GOOGLE_CLIENT_ID`, `BUDGET_AUTH_GOOGLE_CLIENT_SECRET` and
+`BUDGET_AUTH_ALLOWED_EMAILS` (optionally `BUDGET_AUTH_PUBLIC_URL`), and never `BUDGET_AUTH_LOCAL_MODE`. The script
+checks the setting names before building. After the rollout it checks that signed-out data requests get 401, that
+sign-in is reported as required and that the health check passes; only then does it print "Deployment complete".
 
 ---
 
@@ -142,7 +151,8 @@ If a legitimate command is blocked, extend the allowlist there. Run
 
 Changelogs live in `backend/src/main/resources/db/changelog/`. Always add new YAML files and include them in `db.changelog-master.yaml`. Never reuse a changeSet `id`.
 
-Current migrations: 001–021 (tables through `closed_date` on savings_fund).
+Current migrations: 001–022 (tables through `spring_session`). The `spring_session` and `spring_session_attributes`
+tables belong to Spring Session: there is no entity or repository for them.
 
 ---
 
@@ -176,6 +186,21 @@ Current migrations: 001–021 (tables through `closed_date` on savings_fund).
 ---
 
 ## Key Architectural Decisions
+
+### Household Sign-in
+- Google sign-in handled by the server (`SecurityConfig`), sessions stored in the database, 30 days of non-use before
+  expiry. Everyone allowed in shares the one budget with equal rights.
+- **Local mode** (`budget.auth.local-mode`, default `false`) switches sign-in off. The server then binds to
+  `127.0.0.1` and refuses non-local host names. A deployed build requires sign-in under any profile or none.
+- **Allowed list is checked on every request** (`AllowedEmailFilter`), so removing someone also ends the sessions they
+  already have.
+- **Auth paths sit under `/api/auth`** because the service worker's `navigateFallbackDenylist` and the Vite proxy
+  already cover `/api/`.
+- **Cookie renewal:** `GET /api/auth/status` sets the session cookie again, because Spring Session otherwise sets it
+  only when the session is created.
+- **New endpoints must be under `/api` to be protected.** Everything else, apart from `/actuator`, is public.
+- If every signed-in request fails with 500 after a major Spring upgrade, delete the rows in `spring_session`, which
+  signs everyone out.
 
 ### Copy From — Merge Strategy (BudgetService.copyBudget)
 - If the target month is **empty**: full structural copy (new IDs for everything)
@@ -267,6 +292,14 @@ Clicking the `mdi-open-in-new` icon on a savings event row navigates to `/transa
 ---
 
 ## API Quick Reference
+
+### Auth
+| Method | Endpoint | Notes |
+|--------|----------|-------|
+| GET | `/api/auth/status` | `{ signInRequired, signedIn }`; never 401 |
+| GET | `/api/auth/login/google` | Redirects to Google (404 in local mode) |
+| GET | `/api/auth/callback/google` | Redirects to `/`, `/?signin=denied` or `/?signin=failed` (404 in local mode) |
+| POST | `/api/auth/logout` | 204, needs a CSRF token (404 in local mode) |
 
 ### Budgets
 | Method | Endpoint | Notes |

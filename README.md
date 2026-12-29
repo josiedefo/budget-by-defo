@@ -105,6 +105,8 @@ cd backend
 mvn spring-boot:run
 ```
 
+Running through Maven skips Google sign-in, and the backend accepts connections only from the same computer.
+
 #### 3. Run the Backend (Neon DB)
 
 Set the following Windows environment variables first (search "Environment Variables" in the Start menu):
@@ -121,6 +123,8 @@ Then run with the `neon` profile:
 cd backend
 mvn spring-boot:run -Dspring-boot.run.profiles=neon
 ```
+
+As with the local database, this skips Google sign-in and accepts connections only from the same computer.
 
 #### 4. Run the Frontend
 
@@ -177,6 +181,100 @@ The script handles ECR authentication, Docker build & push, and triggers the App
 | `SPRING_DATASOURCE_PASSWORD` | Neon password |
 | `SPRING_JPA_HIBERNATE_DDL_AUTO` | Set to `validate` |
 | `SPRING_PROFILES_ACTIVE` | Set to `neon` |
+| `BUDGET_AUTH_GOOGLE_CLIENT_ID` | Required. Google client ID, see [Google sign-in setup](#google-sign-in-setup) |
+| `BUDGET_AUTH_GOOGLE_CLIENT_SECRET` | Required. Google client secret |
+| `BUDGET_AUTH_ALLOWED_EMAILS` | Required. Comma-separated Google emails that may sign in |
+| `BUDGET_AUTH_PUBLIC_URL` | Optional. The app's `https://` address; set it only if Google shows `redirect_uri_mismatch` although the redirect URI is entered correctly |
+
+Never set `BUDGET_AUTH_LOCAL_MODE` or `BUDGET_AUTH_LOCAL_BIND_ADDRESS` in App Runner. Local mode turns sign-in off.
+The app does not start if a required setting is missing.
+
+### Google sign-in setup
+
+"Sign in with Google" works only for apps registered with Google, and Google Cloud is the website where you register
+them. Nothing moves there: the app stays on AWS and the data stays in Neon. Do not put the values from this guide in
+the repository.
+
+**What you need**
+
+- A normal Google account. It will own the registration, so use one you will keep. It does not have to be on the
+  allowed list.
+- You will be asked to accept Google's terms, and Google may require 2-step verification on that account.
+- At the time of writing, basic sign-in is free and needs no billing account. If Google offers a free trial that asks
+  for a card, skip it.
+
+Google renames its menus from time to time. If a name below does not match, look for the screen that does what the
+step describes, or use the search box at the top of the page.
+
+**A. Find the app's address**
+
+1. Sign in to the AWS console, choose the region the app is deployed in (`us-east-1` unless you changed it), and open
+   **App Runner**.
+2. Open the service `budget-by-defo-service` and copy its **Default domain**. It ends in `awsapprunner.com`.
+3. If people open the app at a different address, such as your own domain, note that one as well.
+
+**B. Create a project.** A project is a folder that holds the registration.
+
+1. Go to `https://console.cloud.google.com`, sign in and accept the terms.
+2. Open the project picker at the top of the page and choose **New project**.
+3. **Project name:** `Budget App`. **Location** or **Organization:** leave as it is.
+4. Choose **Create**, then check that the project picker shows `Budget App`.
+
+**C. Set up the consent screen.** This describes the app to people when they sign in.
+
+1. In the menu, open **APIs & Services**, then **OAuth consent screen**. It may open as **Google Auth Platform**.
+   Choose **Get started** if it is offered.
+2. **App name:** `Budget App`. **User support email:** your own address. People signing in may be able to see both.
+3. **Audience** or **User type:** **External**. This lets ordinary Google accounts reach the sign-in. The app's own
+   allowed list still decides who gets in.
+4. **Contact information** or **Developer contact:** your own address.
+5. Accept the user data policy and choose **Create** or **Save**.
+6. Leave everything else blank, including the logo, home page, privacy policy and authorised domains. A logo can
+   trigger a Google review. If asked about **Scopes** or **Data access**, add nothing, or only `openid` and `email`.
+   Test users are not needed.
+
+**D. Leave it in "Testing".** Do not publish. Google keeps **Publish app** disabled until the Branding page is complete, and
+its help pages require home page, privacy policy and terms links for published apps. This app does not need any of that:
+it asks only for `openid` and `email`, and for such apps Google says that, even in "Testing", people do not need to be
+listed as test users, see no warning and are not cut off after 7 days
+([Manage App Audience](https://support.google.com/cloud/answer/15549945)). The app's own allowed list still decides who
+gets in. Asking for any other scope would end this exception.
+
+**E. Create the client.** This gives you the ID and secret that the app uses to identify itself to Google.
+
+1. First, open the App Runner settings (see [App Runner Environment Variables](#app-runner-environment-variables)) in
+   a second browser tab, so the secret can go straight there.
+2. In Google Cloud, open **Clients**, or **APIs & Services** then **Credentials**. Choose **Create client**, or
+   **Create credentials** then **OAuth client ID**.
+3. **Application type:** **Web application**. **Name:** `Budget App web`. Only you see this name.
+4. **Authorised JavaScript origins:** leave blank.
+5. **Authorised redirect URIs:** choose **Add URI** and enter the address from part A in this form, with `https://` at
+   the start and no slash at the end:
+   `https://<app address>/api/auth/callback/google`
+   If people use more than one address, add one line for each. A single wrong character makes Google show
+   `redirect_uri_mismatch`.
+6. Choose **Create**. Google shows a **Client ID** and a **Client secret**.
+
+**F. Copy the ID and secret**
+
+1. Paste each one directly into App Runner, into the settings listed in
+   [App Runner Environment Variables](#app-runner-environment-variables).
+2. Treat the secret like a password. Never put it in the repository, a document, a screenshot or a chat, including one
+   with Claude. The client ID is not secret.
+3. Google may show the secret only once, so do not close the window until it is saved in App Runner. If you lose it,
+   open the client in Google Cloud, create a new secret and use that one instead.
+
+At the time of writing, a new client or a changed redirect URI can take from a few minutes to a few hours to start
+working.
+
+### Adding or removing someone
+
+Edit `BUDGET_AUTH_ALLOWED_EMAILS` in App Runner and save. A removed person is locked out when the update finishes,
+probably a few minutes later. Check that the update succeeded, because a failed update leaves the old list active.
+
+### Rolling back
+
+Any version from before Google sign-in was added is open to anyone. Do not roll back to one; pause the service instead.
 
 ## Project Structure
 

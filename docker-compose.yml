@@ -28,8 +28,12 @@ services:
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      # No sign-in here. The container has to listen on all of its own addresses,
+      # so the published port below is what limits access to this computer.
+      BUDGET_AUTH_LOCAL_MODE: "true"
+      BUDGET_AUTH_LOCAL_BIND_ADDRESS: 0.0.0.0
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy

@@ -1,0 +1,81 @@
+databaseChangeLog:
+  - changeSet:
+      id: 22
+      author: budget-app
+      comment: Signed-in sessions, owned by Spring Session JDBC
+      changes:
+        - createTable:
+            tableName: spring_session
+            columns:
+              - column:
+                  name: primary_id
+                  type: CHAR(36)
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: spring_session_pk
+                    nullable: false
+              - column:
+                  name: session_id
+                  type: CHAR(36)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: creation_time
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_access_time
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: max_inactive_interval
+                  type: INT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expiry_time
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: principal_name
+                  type: VARCHAR(100)
+        - createIndex:
+            tableName: spring_session
+            indexName: spring_session_ix1
+            unique: true
+            columns:
+              - column:
+                  name: session_id
+        - createIndex:
+            tableName: spring_session
+            indexName: spring_session_ix2
+            columns:
+              - column:
+                  name: expiry_time
+        - createIndex:
+            tableName: spring_session
+            indexName: spring_session_ix3
+            columns:
+              - column:
+                  name: principal_name
+
+  - changeSet:
+      id: 23
+      author: budget-app
+      comment: >-
+        Session attributes. Plain SQL because Liquibase may turn a binary type into oid on
+        PostgreSQL, which Spring Session cannot use.
+      changes:
+        - sql:
+            sql: >-
+              CREATE TABLE spring_session_attributes (
+                session_primary_id CHAR(36) NOT NULL,
+                attribute_name VARCHAR(200) NOT NULL,
+                attribute_bytes BYTEA NOT NULL,
+                CONSTRAINT spring_session_attributes_pk PRIMARY KEY (session_primary_id, attribute_name),
+                CONSTRAINT spring_session_attributes_fk FOREIGN KEY (session_primary_id)
+                  REFERENCES spring_session (primary_id) ON DELETE CASCADE
+              )

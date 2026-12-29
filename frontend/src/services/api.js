@@ -7,6 +7,11 @@ const api = axios.create({
   }
 })
 
+export const authApi = {
+  getStatus() { return api.get('/auth/status') },
+  signOut() { return api.post('/auth/logout') }
+}
+
 export const budgetApi = {
   getBudget(year, month, createIfMissing = true) {
     return api.get(`/budgets/${year}/${month}`, {
