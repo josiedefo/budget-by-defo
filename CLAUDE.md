@@ -206,7 +206,7 @@ tables belong to Spring Session: there is no entity or repository for them.
 ### Repeated Actions (usage log)
 - After each successful change the deployed app logs one line, `BUDGET_USAGE v1 at=<UTC time> action=<CODE>`, which
   App Runner sends to CloudWatch. Never recorded: the person, ids, amounts, merchants, notes, names, page views or
-  failed actions. Only the deployed app records: nothing is written in local mode.
+  failed actions. Local runs print the same lines to their own console only, so they are never ranked.
 - **When the user asks what they repeat most**, run `node frontend/scripts/usage-ranking.mjs` from the project root
   and report the ranking. If AWS refuses, ask them to run `aws login`.
 - **A new endpoint that changes data** needs an entry in `UsageInterceptor`'s table and a label in the script.

@@ -1,7 +1,5 @@
 package com.budget.usage;
 
-import com.budget.config.AuthProperties;
-import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -9,12 +7,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.time.Clock;
 
-/** Only the deployed app records: local mode means a run on someone's own computer. */
+/** Every run writes usage lines. Only the deployed app's reach CloudWatch, so only those are ranked. */
 @Configuration
-@RequiredArgsConstructor
 public class UsageConfig implements WebMvcConfigurer {
-
-    private final AuthProperties authProperties;
 
     @Bean
     UsageRecorder usageRecorder() {
@@ -23,8 +18,6 @@ public class UsageConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        if (!authProperties.isLocalMode()) {
-            registry.addInterceptor(new UsageInterceptor(usageRecorder())).addPathPatterns("/api/**");
-        }
+        registry.addInterceptor(new UsageInterceptor(usageRecorder())).addPathPatterns("/api/**");
     }
 }

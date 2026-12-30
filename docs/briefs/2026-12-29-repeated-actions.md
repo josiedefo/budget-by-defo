@@ -42,7 +42,8 @@ They decide to build bulk categorizing next.
 
 ## Assumptions
 Confirmed by the user in the summary:
-- Only the deployed app records. Running it on your own computer does not, whichever database it uses.
+- Only the deployed app counts in the ranking. Running it on your own computer prints the same lines to the
+  console, whichever database it uses, and they are never ranked. (Changed 2026-12-30: local runs were silent.)
 - Records are deleted after 12 months.
 - If recording fails, the user's change still saves normally.
 

@@ -45,7 +45,8 @@ Turned down:
   exception), then nothing is recorded.
 - AC-5: When any GET request succeeds, including opening a month that is created automatically, then nothing is
   recorded.
-- AC-6: Given `budget.auth.local-mode=true`, when a transaction is created, then nothing is recorded.
+- AC-6: Given `budget.auth.local-mode=true`, when a transaction is created, then the line is written to that
+  computer's own console. (Changed 2026-12-30 at the user's request; local runs were silent before.)
 - AC-7: Given the recorder throws an exception, when a transaction is created, then the response is still the
   normal 200 and the transaction is saved.
 - AC-8: Every POST, PUT, PATCH and DELETE handler under `/api` has an entry in the "Kinds of action" table in code.
@@ -210,7 +211,7 @@ New package `com.budget.usage`. Nothing in the app records after a request today
     ignored.
   - Everything is inside a try/catch for `RuntimeException` that logs a warning with the exception's class only.
 - **`UsageConfig`** (`WebMvcConfigurer`): creates the recorder with `Clock.systemUTC()` and registers the interceptor
-  for `/api/**` only when `AuthProperties.isLocalMode()` is false.
+  for `/api/**` in every mode, including local mode.
 
 Service changes. Read old values before the setters run, and compare inside `UsageNotes.quietly`. Compare amounts with
 `compareTo`, and sections and budget items by id.
@@ -276,7 +277,7 @@ No change to the app.
 | `backend/src/main/java/com/budget/usage/UsageNotes.java` | New | Lets services report what changed |
 | `backend/src/main/java/com/budget/usage/UsageRecorder.java` | New | Writes lines, 10-second rule |
 | `backend/src/main/java/com/budget/usage/UsageInterceptor.java` | New | Request table and recording |
-| `backend/src/main/java/com/budget/usage/UsageConfig.java` | New | Registers it when not in local mode |
+| `backend/src/main/java/com/budget/usage/UsageConfig.java` | New | Registers it |
 | `backend/src/main/java/com/budget/service/TransactionService.java` | Edit | Report changes in `updateTransaction` |
 | `backend/src/main/java/com/budget/service/BudgetItemService.java` | Edit | Report changes in `updateItem` |
 | `backend/src/main/java/com/budget/service/SavingsAccountService.java` | Edit | `updateAccount`, `deleteAccountEvent` |
@@ -287,7 +288,7 @@ No change to the app.
 ## Existing behaviour affected
 
 - Saved data, responses, balances and validation must stay exactly the same. The service edits only read values.
-- Existing tests run in local mode, so the interceptor is not registered there, and service constructors do not change.
+- The interceptor also runs in the existing local-mode tests, but service constructors do not change.
   No existing test should need editing.
 
 Test notes:
@@ -319,7 +320,7 @@ the service name stays the same.
 ## Documentation
 
 - **CLAUDE.md, "Key Architectural Decisions"**: new section "Repeated Actions (usage log)" covering:
-  - what is recorded, what never is, and that only the deployed app records
+  - what is recorded, what never is, and that only the deployed app's lines are ranked
   - when the user asks what they repeat most, run `node frontend/scripts/usage-ranking.mjs` and report the ranking; if
     AWS refuses, ask them to run `aws login`
   - a new endpoint that changes data needs an entry in `UsageInterceptor`'s table and a label in the script
@@ -344,7 +345,7 @@ Please check these at approval. The user has not been asked about them:
 Technical:
 - An item's id stays in memory until the next recorded action after its 10 seconds, or a restart. It is never written.
 - The 10-second rule works per running copy of the app. If App Runner ran two copies at once, an edit could count twice.
-- Starting the app on your own computer with sign-in switched on does write usage lines, but only to that computer's
+- Running the app on your own computer writes usage lines, but only to that computer's
   output. They never reach CloudWatch, so they are never counted.
 - A crash in the moment after a save can lose that one line.
 

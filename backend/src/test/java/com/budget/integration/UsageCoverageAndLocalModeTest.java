@@ -41,7 +41,7 @@ class UsageCoverageAndLocalModeTest {
     private RequestMappingHandlerMapping mapping;
 
     @Test
-    void ac6_localModeRecordsNothing() throws Exception {
+    void ac6_localModeWritesTheLineToo() throws Exception {
         Logger logger = (Logger) LoggerFactory.getLogger(UsageRecorder.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
@@ -52,7 +52,9 @@ class UsageCoverageAndLocalModeTest {
                                     + "\"merchant\":\"Shop\",\"amount\":1.00}"))
                     .andExpect(status().isOk());
 
-            assertThat(appender.list).isEmpty();
+            assertThat(appender.list).singleElement()
+                    .extracting(ILoggingEvent::getFormattedMessage).asString()
+                    .matches("BUDGET_USAGE v1 at=\\S+ action=TRANSACTION_ADDED");
         } finally {
             logger.detachAppender(appender);
         }
