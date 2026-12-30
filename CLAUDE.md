@@ -15,7 +15,8 @@ budget-by-defo/
 │   │   ├── repository/         # JPA repositories
 │   │   ├── model/              # JPA entities
 │   │   ├── dto/                # Request/Response DTOs
-│   │   └── config/             # CORS, exception handling
+│   │   ├── config/             # CORS, exception handling
+│   │   └── usage/              # Usage log of repeated actions
 │   └── pom.xml
 │
 └── frontend/                   # Vue 3 + Vuetify 3
@@ -201,6 +202,15 @@ tables belong to Spring Session: there is no entity or repository for them.
 - **New endpoints must be under `/api` to be protected.** Everything else, apart from `/actuator`, is public.
 - If every signed-in request fails with 500 after a major Spring upgrade, delete the rows in `spring_session`, which
   signs everyone out.
+
+### Repeated Actions (usage log)
+- After each successful change the deployed app logs one line, `BUDGET_USAGE v1 at=<UTC time> action=<CODE>`, which
+  App Runner sends to CloudWatch. Never recorded: the person, ids, amounts, merchants, notes, names, page views or
+  failed actions. Only the deployed app records: nothing is written in local mode.
+- **When the user asks what they repeat most**, run `node frontend/scripts/usage-ranking.mjs` from the project root
+  and report the ranking. If AWS refuses, ask them to run `aws login`.
+- **A new endpoint that changes data** needs an entry in `UsageInterceptor`'s table and a label in the script.
+- **Do not rename codes** (`UsageAction`), because old log lines keep the old ones.
 
 ### Copy From — Merge Strategy (BudgetService.copyBudget)
 - If the target month is **empty**: full structural copy (new IDs for everything)

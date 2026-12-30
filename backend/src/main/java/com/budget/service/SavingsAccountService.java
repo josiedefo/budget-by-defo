@@ -20,6 +20,8 @@ import com.budget.model.Transaction;
 import com.budget.repository.SavingsAccountEventRepository;
 import com.budget.repository.SavingsAccountRepository;
 import com.budget.repository.TransactionRepository;
+import com.budget.usage.UsageAction;
+import com.budget.usage.UsageNotes;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -100,6 +102,22 @@ public class SavingsAccountService {
     public SavingsAccountDTO updateAccount(Long id, UpdateSavingsAccountRequest request) {
         SavingsAccount account = savingsAccountRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Savings account not found: " + id));
+        String previousName = account.getName();
+        LocalDate previousAsOfDate = account.getAsOfDate();
+        BigDecimal previousBalance = account.getBalance();
+        UsageNotes.quietly(() -> {
+            boolean balanceChanged = request.getBalance() != null
+                    && request.getBalance().compareTo(previousBalance) != 0;
+            boolean nameChanged = request.getName() != null && !request.getName().equals(previousName);
+            boolean dateChanged = request.getAsOfDate() != null && !request.getAsOfDate().equals(previousAsOfDate);
+            if (balanceChanged) {
+                UsageNotes.add(UsageAction.SAVINGS_ACCOUNT_BALANCE_CHANGED);
+            }
+            // A new date that comes with a new balance is part of the balance update
+            if (nameChanged || (dateChanged && !balanceChanged)) {
+                UsageNotes.add(UsageAction.SAVINGS_ACCOUNT_DETAILS_CHANGED);
+            }
+        });
         if (request.getName() != null) {
             account.setName(request.getName());
         }
@@ -308,6 +326,9 @@ public class SavingsAccountService {
 
         savingsAccountRepository.save(account);
         savingsAccountEventRepository.delete(event);
+        UsageNotes.quietly(() -> UsageNotes.add(event.getTransaction() != null
+                ? UsageAction.ACCOUNT_UNLINKED
+                : UsageAction.ACCOUNT_ENTRY_DELETED));
     }
 
     @Transactional

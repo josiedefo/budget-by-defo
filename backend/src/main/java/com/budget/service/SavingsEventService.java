@@ -18,6 +18,8 @@ import com.budget.repository.SavingsAccountRepository;
 import com.budget.repository.SavingsEventRepository;
 import com.budget.repository.SavingsFundRepository;
 import com.budget.repository.TransactionRepository;
+import com.budget.usage.UsageAction;
+import com.budget.usage.UsageNotes;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -289,6 +291,7 @@ public class SavingsEventService {
 
         if (type == SavingsEventType.REALLOCATION_IN || type == SavingsEventType.REALLOCATION_OUT) {
             deleteReallocationPair(event);
+            UsageNotes.quietly(() -> UsageNotes.add(UsageAction.FUND_ENTRY_DELETED));
             return;
         }
 
@@ -312,6 +315,9 @@ public class SavingsEventService {
 
         savingsFundRepository.save(fund);
         savingsEventRepository.delete(event);
+        UsageNotes.quietly(() -> UsageNotes.add(event.getTransactionRef() != null
+                ? UsageAction.FUND_UNLINKED
+                : UsageAction.FUND_ENTRY_DELETED));
     }
 
     private void deleteReallocationPair(SavingsEvent event) {

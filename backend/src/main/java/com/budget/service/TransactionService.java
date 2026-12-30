@@ -22,6 +22,8 @@ import com.budget.repository.SavingsEventRepository;
 import com.budget.repository.SavingsFundRepository;
 import com.budget.repository.SectionRepository;
 import com.budget.repository.TransactionRepository;
+import com.budget.usage.UsageAction;
+import com.budget.usage.UsageNotes;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -34,6 +36,7 @@ import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -188,6 +191,11 @@ public class TransactionService {
 
         BigDecimal oldAmount = transaction.getAmount();
         LocalDate oldDate = transaction.getTransactionDate();
+        TransactionType oldType = transaction.getType();
+        String oldMerchant = transaction.getMerchant();
+        String oldNote = transaction.getNote();
+        Long oldSectionId = sectionId(transaction);
+        Long oldBudgetItemId = budgetItemId(transaction);
 
         if (request.getType() != null) {
             transaction.setType(request.getType());
@@ -217,9 +225,42 @@ public class TransactionService {
             transaction.setBudgetItem(item);
         }
 
+        Transaction edited = transaction;
+        UsageNotes.quietly(() -> {
+            if (!Objects.equals(oldSectionId, sectionId(edited))
+                    || !Objects.equals(oldBudgetItemId, budgetItemId(edited))) {
+                UsageNotes.add(oldSectionId == null
+                        ? UsageAction.TRANSACTION_CATEGORIZED
+                        : UsageAction.TRANSACTION_RECATEGORIZED);
+            }
+            if (edited.getAmount().compareTo(oldAmount) != 0) {
+                UsageNotes.add(UsageAction.TRANSACTION_AMOUNT_CHANGED);
+            }
+            if (!Objects.equals(oldDate, edited.getTransactionDate())) {
+                UsageNotes.add(UsageAction.TRANSACTION_DATE_CHANGED);
+            }
+            if (!Objects.equals(oldMerchant, edited.getMerchant())) {
+                UsageNotes.add(UsageAction.TRANSACTION_MERCHANT_CHANGED);
+            }
+            if (!Objects.toString(oldNote, "").equals(Objects.toString(edited.getNote(), ""))) {
+                UsageNotes.add(UsageAction.TRANSACTION_NOTE_CHANGED);
+            }
+            if (oldType != edited.getType()) {
+                UsageNotes.add(UsageAction.TRANSACTION_TYPE_CHANGED);
+            }
+        });
+
         transaction = transactionRepository.save(transaction);
         syncLinkedSavingsEvents(transaction, oldAmount, oldDate);
         return TransactionDTO.fromEntity(transaction);
+    }
+
+    private static Long sectionId(Transaction transaction) {
+        return transaction.getSection() != null ? transaction.getSection().getId() : null;
+    }
+
+    private static Long budgetItemId(Transaction transaction) {
+        return transaction.getBudgetItem() != null ? transaction.getBudgetItem().getId() : null;
     }
 
     /**

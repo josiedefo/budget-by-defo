@@ -276,6 +276,25 @@ probably a few minutes later. Check that the update succeeded, because a failed 
 
 Any version from before Google sign-in was added is open to anyone. Do not roll back to one; pause the service instead.
 
+### Usage log
+
+The deployed app logs the kind and time of each change, and nothing else about it. To rank the most repeated actions,
+run `node frontend/scripts/usage-ranking.mjs` from the project root (needs `aws login`).
+
+Do this once, after the feature is deployed, to turn on 12-month deletion. **Warning:** it permanently deletes **all**
+of the app's log lines older than 365 days, not only usage lines, now and from then on. Run it in PowerShell (Git Bash
+would alter the leading `/aws/`):
+
+```powershell
+$groups = (aws logs describe-log-groups --log-group-name-prefix /aws/apprunner/budget-by-defo-service/ --region us-east-1 --query "logGroups[?ends_with(logGroupName, '/application')].logGroupName" --output text) -split '\s+' | Where-Object { $_ }
+foreach ($g in $groups) { aws logs put-retention-policy --log-group-name $g --retention-in-days 365 --region us-east-1 }
+```
+
+Until this is done, records are kept forever. To check it works, make one change in the deployed app, wait a minute and
+run the script: it should show that action and no retention note.
+
+If the App Runner service is ever recreated, it gets a new log group, so repeat the step above.
+
 ## Project Structure
 
 ```

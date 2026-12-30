@@ -8,6 +8,8 @@ import com.budget.model.BudgetItem;
 import com.budget.model.Section;
 import com.budget.repository.BudgetItemRepository;
 import com.budget.repository.TransactionRepository;
+import com.budget.usage.UsageAction;
+import com.budget.usage.UsageNotes;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -46,6 +49,11 @@ public class BudgetItemService {
         BudgetItem item = budgetItemRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Budget item not found with id: " + id));
 
+        String oldName = item.getName();
+        BigDecimal oldPlannedAmount = item.getPlannedAmount();
+        Boolean oldExcluded = item.getIsExcludedFromBudget();
+        Boolean oldKeyItem = item.getIsKeyItem();
+
         if (request.getName() != null) {
             item.setName(request.getName());
         }
@@ -61,6 +69,22 @@ public class BudgetItemService {
         if (request.getIsKeyItem() != null) {
             item.setIsKeyItem(request.getIsKeyItem());
         }
+
+        BudgetItem edited = item;
+        UsageNotes.quietly(() -> {
+            if (!Objects.equals(oldName, edited.getName())) {
+                UsageNotes.add(UsageAction.ITEM_RENAMED);
+            }
+            if (edited.getPlannedAmount().compareTo(oldPlannedAmount) != 0) {
+                UsageNotes.add(UsageAction.ITEM_PLANNED_AMOUNT_CHANGED, id);
+            }
+            if (!Objects.equals(oldExcluded, edited.getIsExcludedFromBudget())) {
+                UsageNotes.add(UsageAction.ITEM_EXCLUSION_CHANGED);
+            }
+            if (!Objects.equals(oldKeyItem, edited.getIsKeyItem())) {
+                UsageNotes.add(UsageAction.ITEM_KEY_CHANGED);
+            }
+        });
 
         item = budgetItemRepository.save(item);
         BudgetItemDTO dto = BudgetItemDTO.fromEntity(item);
