@@ -38,7 +38,8 @@ How to grill well:
 - Challenge the idea. If a smaller change, or something that already exists, solves the problem, say so.
 - Point out contradictions with earlier answers or with how the app works.
 - If they are unsure, offer two or three concrete examples, with your pick.
-- Leave technical choices to the planner. If the user states one, record it as a constraint.
+- Leave technical choices and layout to the planner, which proposes both. If the user states one, or names a
+  screen or app they would like it to resemble, record it as a constraint.
 
 Stop as soon as further answers would not change what gets built, usually after 4 to 8 questions. If the user
 says "enough" or similar, stop at once and mark the gaps as assumptions. Concluding that the idea is not

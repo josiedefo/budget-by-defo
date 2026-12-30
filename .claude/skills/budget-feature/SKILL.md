@@ -1,6 +1,6 @@
 ---
 name: budget-feature
-description: Build a feature through the planner, coder, tester and reviewer agents, with user choice of approach and approval of the spec.
+description: Build a feature through the planner, coder, tester and reviewer agents, with user choice of approach and look, and approval of the spec.
 argument-hint: "[what you want built, or a docs/briefs/ file]"
 disable-model-invocation: true
 ---
@@ -40,15 +40,25 @@ conversation. Then:
   pick. **Wait for the choice.** They may also combine options or ask for another.
 - `SINGLE APPROACH`: tell the user in a sentence or two and carry on.
 
-**Spec.** Send the choice to the same planner (SendMessage, or a new planner with the full option text) and
+**Looks.** The planner's reply says whether the look is a real choice, sometimes separately for
+each approach: go by the approach the user chose.
+- `LOOKS: NO`: carry on.
+- `LOOKS: YES`: if the designs are not already in the reply, send the chosen approach to the same planner and
+  ask for LOOKS. Then ask the user to pick with AskUserQuestion: one option per design, the recommended one
+  first, with its wireframe copied unchanged into `preview` and its main trade-off in the description. Put
+  the phone layout and the good and bad points in your message before asking. **Wait for the choice.** They may
+  mix designs or ask for changes: send those back to the planner and show the new mockup before moving on.
+
+**Spec.** Send the choices, including any changes to the mockup, to the same planner (SendMessage, or a new planner with the full text of the chosen approach and look) and
 ask for SPEC at `docs/specs/<today>-<slug>.md`.
 
-If either reply has open questions, ask the user, giving the planner's recommendations. Send the answers
+If any reply has open questions, ask the user, giving the planner's recommendations. Send the answers
 back to the same planner and repeat until none are left.
 
 ## 2. Approval: STOP
 
-Read the spec. Give the user its link, a short summary, the acceptance criteria, the riskiest part and the
+Read the spec. Give the user its link, a short summary, the final mockup if there is one, the acceptance
+criteria, the riskiest part and the
 assumptions. Ask for approval and **wait**. Silence, or an answer to a different question, is not
 approval. Send change requests to the planner, then ask again.
 

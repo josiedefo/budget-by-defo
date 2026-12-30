@@ -138,7 +138,7 @@ register one. Run the backend, then `npm run preview` (port 4173, proxies `/api`
 the user questions) and writes a brief to `docs/briefs/`, to build now or park.
 
 `/budget-feature <request or brief>` runs four agents from `.claude/agents/`: **planner** (architecture options) →
-*user picks* → **planner** (spec in `docs/specs/`) → *user approves the spec* → **coder** → **tester** → **reviewer**. Failures go back to the coder for at most 2
+*user picks* → **planner** (UI mockups, only when the look is a real choice) → *user picks* → **planner** (spec in `docs/specs/`) → *user approves the spec* → **coder** → **tester** → **reviewer**. Failures go back to the coder for at most 2
 rounds. Nothing is committed without the user's say.
 
 Role limits are enforced by `.claude/hooks/agent-guard.mjs`, not just by prompts: the tester can write only
