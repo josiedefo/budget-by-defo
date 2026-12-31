@@ -16,9 +16,11 @@ import com.budget.dto.UpdateSavingsAccountRequest;
 import com.budget.model.SavingsAccount;
 import com.budget.model.SavingsAccountEvent;
 import com.budget.model.SavingsAccountEventType;
+import com.budget.model.SavingsEventType;
 import com.budget.model.Transaction;
 import com.budget.repository.SavingsAccountEventRepository;
 import com.budget.repository.SavingsAccountRepository;
+import com.budget.repository.SavingsEventRepository;
 import com.budget.repository.TransactionRepository;
 import com.budget.usage.UsageAction;
 import com.budget.usage.UsageNotes;
@@ -43,6 +45,7 @@ public class SavingsAccountService {
     private final SavingsAccountRepository savingsAccountRepository;
     private final SavingsAccountEventRepository savingsAccountEventRepository;
     private final TransactionRepository transactionRepository;
+    private final SavingsEventRepository savingsEventRepository;
 
     public List<SavingsAccountDTO> getAllAccounts() {
         List<SavingsAccount> accounts = savingsAccountRepository.findAllByIsActiveTrueOrderByNameAsc();
@@ -81,6 +84,7 @@ public class SavingsAccountService {
         account.setBalance(request.getBalance());
         account.setAsOfDate(request.getAsOfDate());
         account.setIsActive(true);
+        account.setIsExternal(Boolean.TRUE.equals(request.getIsExternal()));
         account = savingsAccountRepository.save(account);
 
         // Log initial balance as a deposit if non-zero
@@ -105,16 +109,19 @@ public class SavingsAccountService {
         String previousName = account.getName();
         LocalDate previousAsOfDate = account.getAsOfDate();
         BigDecimal previousBalance = account.getBalance();
+        Boolean previousExternal = account.getIsExternal();
         UsageNotes.quietly(() -> {
             boolean balanceChanged = request.getBalance() != null
                     && request.getBalance().compareTo(previousBalance) != 0;
             boolean nameChanged = request.getName() != null && !request.getName().equals(previousName);
             boolean dateChanged = request.getAsOfDate() != null && !request.getAsOfDate().equals(previousAsOfDate);
+            boolean externalChanged = request.getIsExternal() != null
+                    && !request.getIsExternal().equals(previousExternal);
             if (balanceChanged) {
                 UsageNotes.add(UsageAction.SAVINGS_ACCOUNT_BALANCE_CHANGED);
             }
             // A new date that comes with a new balance is part of the balance update
-            if (nameChanged || (dateChanged && !balanceChanged)) {
+            if (nameChanged || externalChanged || (dateChanged && !balanceChanged)) {
                 UsageNotes.add(UsageAction.SAVINGS_ACCOUNT_DETAILS_CHANGED);
             }
         });
@@ -123,6 +130,9 @@ public class SavingsAccountService {
         }
         if (request.getAsOfDate() != null) {
             account.setAsOfDate(request.getAsOfDate());
+        }
+        if (request.getIsExternal() != null) {
+            account.setIsExternal(request.getIsExternal());
         }
 
         if (request.getBalance() != null) {
@@ -373,6 +383,16 @@ public class SavingsAccountService {
         BigDecimal amount = transaction.getAmount();
         SavingsAccountEventType eventType = request.getEventType();
 
+        if (Boolean.TRUE.equals(account.getIsExternal()) && eventType == SavingsAccountEventType.DEPOSIT) {
+            savingsEventRepository.findByTransactionRef(request.getTransactionId())
+                    .filter(e -> e.getEventType() == SavingsEventType.DEPOSIT_ALLOCATED)
+                    .ifPresent(e -> {
+                        throw new IllegalStateException(String.format(
+                                "Already a deposit to fund \"%s\". It can't also be a deposit to an External account.",
+                                e.getFund().getName()));
+                    });
+        }
+
         if (eventType == SavingsAccountEventType.WITHDRAWAL && account.getBalance().compareTo(amount) < 0) {
             throw new IllegalStateException("Insufficient account balance for withdrawal");
         }
@@ -455,6 +475,20 @@ public class SavingsAccountService {
 
         if (toLink.isEmpty()) {
             return new BulkLinkResult(0, skipped, transactions.size(), BigDecimal.ZERO);
+        }
+
+        // A deposit to an External account can't also be a fund deposit: refuse the whole batch
+        if (Boolean.TRUE.equals(account.getIsExternal()) && eventType == SavingsAccountEventType.DEPOSIT) {
+            long fundDeposits = savingsEventRepository
+                    .findByTransactionRefIn(toLink.stream().map(Transaction::getId).collect(Collectors.toList()))
+                    .stream()
+                    .filter(e -> e.getEventType() == SavingsEventType.DEPOSIT_ALLOCATED)
+                    .count();
+            if (fundDeposits > 0) {
+                throw new IllegalStateException(
+                        "Nothing linked: " + fundDeposits + " transaction(s) already a fund deposit. " +
+                        "They can't also be deposits to an External account.");
+            }
         }
 
         // Pre-flight balance check for withdrawals

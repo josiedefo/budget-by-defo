@@ -43,7 +43,7 @@ const SPEC_LABELS = {
   RECURRING_PAYMENT_DELETED: 'Deleted a recurring payment',
   SAVINGS_ACCOUNT_ADDED: 'Added a savings account',
   SAVINGS_ACCOUNT_BALANCE_CHANGED: "Updated a savings account's balance",
-  SAVINGS_ACCOUNT_DETAILS_CHANGED: "Changed a savings account's name or date",
+  SAVINGS_ACCOUNT_DETAILS_CHANGED: "Changed a savings account's details",
   SAVINGS_ACCOUNT_DELETED: 'Deleted a savings account',
   ACCOUNT_DEPOSIT_LOGGED: 'Logged a savings account deposit',
   ACCOUNT_WITHDRAWAL_LOGGED: 'Logged a savings account withdrawal',

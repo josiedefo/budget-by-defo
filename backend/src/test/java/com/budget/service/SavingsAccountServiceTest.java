@@ -42,6 +42,7 @@ class SavingsAccountServiceTest {
     @Mock private SavingsAccountRepository savingsAccountRepository;
     @Mock private SavingsAccountEventRepository savingsAccountEventRepository;
     @Mock private TransactionRepository transactionRepository;
+    @Mock private com.budget.repository.SavingsEventRepository savingsEventRepository;
 
     @InjectMocks private SavingsAccountService service;
 

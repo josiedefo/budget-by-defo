@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - changeSet:
+      id: 023-add-is-external-to-savings-account
+      author: budget-app
+      comment: >-
+        An External account (401k, IRA, 529) keeps its balance and history but is left out of the
+        pool available to funds.
+      changes:
+        - addColumn:
+            tableName: savings_account
+            columns:
+              - column:
+                  name: is_external
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false

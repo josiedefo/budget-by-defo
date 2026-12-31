@@ -152,7 +152,7 @@ If a legitimate command is blocked, extend the allowlist there. Run
 
 Changelogs live in `backend/src/main/resources/db/changelog/`. Always add new YAML files and include them in `db.changelog-master.yaml`. Never reuse a changeSet `id`.
 
-Current migrations: 001–022 (tables through `spring_session`). The `spring_session` and `spring_session_attributes`
+Current migrations: 001–023 (tables through `spring_session`). The `spring_session` and `spring_session_attributes`
 tables belong to Spring Session: there is no entity or repository for them.
 
 ---
@@ -176,12 +176,16 @@ tables belong to Spring Session: there is no entity or repository for them.
 **Layer 1 — SavingsAccount** (physical bank accounts)
 - Tracks real account balances with DEPOSIT/WITHDRAWAL events
 - `SavingsAccountEvent` has a `@ManyToOne Transaction` FK (`transaction_id`, nullable, ON DELETE SET NULL)
+- `isExternal` (401k, IRA, 529): off by default. An External account keeps its balance, history and links but is left
+  out of the pool. It has no effect on the Year Report
 
 **Layer 2 — SavingsFund** (goal/envelope buckets)
 - Allocated from the pool. Five goal types: TARGET, TARGET_WITH_DEADLINE, SPEND_DOWN, SPEND_AS_YOU_GO, NO_GOAL
 - `SavingsEvent` tracks DEPOSIT_ALLOCATED, WITHDRAWAL, REALLOCATION_IN, REALLOCATION_OUT, PAYOUT
 - `SavingsEvent.transactionRef` is a plain `Long` (not a FK) linking back to a Transaction
-- Pool enforcement: sum of all active fund balances ≤ sum of all active account balances
+- Pool enforcement: sum of all active fund balances ≤ the pool, which is the balances of the active accounts that are
+  not External. Switching an account to External can leave funds above the pool; deposits are then refused until that
+  is fixed
 - **Closing** (`POST /api/savings/funds/{id}/close`, optional `closedDate`, default today, not future): sets `closedDate`, zeroes the balance and logs a `CLOSE_RELEASE` event for the released amount — the money simply becomes "Untracked" pool money (pool − allocated − Unassigned); it is NOT moved into the Unassigned fund. `isActive` stays true so closed funds still display (in a "Closed" section). A closed fund rejects deposits, withdrawals, reallocation and payout; transactions dated *after* `closedDate` can't be linked (single and bulk), earlier-dated ones still can. Closed funds are excluded from upcoming-deadline and remaining-to-save summaries. The Unassigned system fund can't be closed
 
 ---
@@ -222,6 +226,9 @@ A budget transaction can be independently linked to:
 2. A savings **fund event** — via `SavingsEvent.transactionRef` (plain Long, already existed as a column)
 
 Both are populated in `TransactionService.getTransactions()` via bulk queries (`findByTransactionIdIn` / `findByTransactionRefIn`) — one extra query per type per page, not N+1.
+
+A deposit to an External account cannot also be a fund deposit. It is checked when linking, in both orders; a bulk link
+refuses the whole batch; links made before the account was switched to External stay.
 
 ### Bulk Link — Budget Item to Savings
 `POST /api/savings/accounts/{id}/bulk-link-budget-item` and `POST /api/savings/events/bulk-link-budget-item`:

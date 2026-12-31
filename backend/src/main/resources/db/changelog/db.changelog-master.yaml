@@ -43,3 +43,5 @@ databaseChangeLog:
       file: db/changelog/021-add-closed-date-to-savings-fund.yaml
   - include:
       file: db/changelog/022-create-spring-session-tables.yaml
+  - include:
+      file: db/changelog/023-add-is-external-to-savings-account.yaml

@@ -16,6 +16,7 @@ public class SavingsAccountDTO {
     private BigDecimal balance;
     private LocalDate asOfDate;
     private Boolean isActive;
+    private Boolean isExternal;
     private LocalDateTime createdAt;
 
     public static SavingsAccountDTO fromEntity(SavingsAccount account) {
@@ -25,6 +26,7 @@ public class SavingsAccountDTO {
         dto.setBalance(account.getBalance());
         dto.setAsOfDate(account.getAsOfDate());
         dto.setIsActive(account.getIsActive());
+        dto.setIsExternal(account.getIsExternal());
         dto.setCreatedAt(account.getCreatedAt());
         return dto;
     }

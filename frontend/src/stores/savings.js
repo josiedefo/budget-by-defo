@@ -14,7 +14,17 @@ export const useSavingsStore = defineStore('savings', () => {
   const error = ref(null)
 
   const totalPoolBalance = computed(() =>
-    accounts.value.reduce((sum, a) => sum + parseFloat(a.balance || 0), 0)
+    accounts.value
+      .filter(a => a.isExternal !== true)
+      .reduce((sum, a) => sum + parseFloat(a.balance || 0), 0)
+  )
+
+  const externalAccounts = computed(() =>
+    accounts.value.filter(a => a.isExternal)
+  )
+
+  const externalBalance = computed(() =>
+    externalAccounts.value.reduce((sum, a) => sum + parseFloat(a.balance || 0), 0)
   )
 
   const unassignedFund = computed(() =>
@@ -142,6 +152,7 @@ export const useSavingsStore = defineStore('savings', () => {
       const response = await savingsApi.updateAccount(id, data)
       const index = accounts.value.findIndex(a => a.id === id)
       if (index !== -1) accounts.value[index] = response.data
+      if (summary.value) await fetchSummary()
       return response.data
     } catch (e) {
       error.value = 'Failed to update account'
@@ -559,6 +570,8 @@ export const useSavingsStore = defineStore('savings', () => {
     loading,
     error,
     totalPoolBalance,
+    externalAccounts,
+    externalBalance,
     unassignedFund,
     userFunds,
     linkableFunds,

@@ -14,4 +14,6 @@ public class UpdateSavingsAccountRequest {
     private BigDecimal balance;
 
     private LocalDate asOfDate;
+
+    private Boolean isExternal;
 }

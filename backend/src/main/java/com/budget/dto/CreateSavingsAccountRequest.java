@@ -18,4 +18,6 @@ public class CreateSavingsAccountRequest {
     private BigDecimal balance;
 
     private LocalDate asOfDate;
+
+    private Boolean isExternal;
 }

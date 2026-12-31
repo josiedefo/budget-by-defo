@@ -100,7 +100,12 @@ class SignInRestartAndUpgradeIntegrationTest {
 
         migrate(dataSource, "classpath:db/changelog/db.changelog-master.yaml");
 
-        assertThat(jdbc.queryForList(columns)).isEqualTo(schemaBefore).isNotEmpty();
+        // The master changelog also holds the later External accounts column (023). Exactly that one column is set
+        // aside, and it must be there; any other difference still fails.
+        List<Map<String, Object>> schemaAfter = new java.util.ArrayList<>(jdbc.queryForList(columns));
+        assertThat(schemaAfter.removeIf(column -> "SAVINGS_ACCOUNT".equalsIgnoreCase((String) column.get("table_name"))
+                && "IS_EXTERNAL".equalsIgnoreCase((String) column.get("column_name")))).isTrue();
+        assertThat(schemaAfter).isEqualTo(schemaBefore).isNotEmpty();
         assertThat(jdbc.queryForList("select * from budget")).isEqualTo(dataBefore).hasSize(1);
         assertThat(jdbc.queryForObject("select count(*) from spring_session", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from spring_session_attributes", Integer.class)).isZero();

@@ -15,20 +15,34 @@
             <template #title>
               <template v-if="editingId === account.id">
                 <v-row density="compact">
-                  <v-col cols="5">
+                  <v-col cols="12" sm="5">
                     <v-text-field v-model="editForm.name" label="Name" density="compact" hide-details />
                   </v-col>
-                  <v-col cols="4">
+                  <v-col cols="12" sm="4">
                     <v-text-field v-model="editForm.balance" label="Balance" type="number" density="compact" hide-details prefix="$" />
                   </v-col>
-                  <v-col cols="3">
+                  <v-col cols="12" sm="3">
                     <v-text-field v-model="editForm.asOfDate" label="As of" type="date" density="compact" hide-details />
                   </v-col>
                 </v-row>
               </template>
               <template v-else>
-                {{ account.name }}
+                <div class="text-wrap text-break">
+                  <span class="mr-2">{{ account.name }}</span>
+                  <v-chip v-if="account.isExternal" size="x-small" variant="tonal">External</v-chip>
+                </div>
               </template>
+            </template>
+            <template #default>
+              <v-switch
+                v-if="editingId === account.id"
+                v-model="editForm.isExternal"
+                label="External"
+                density="compact"
+                color="primary"
+                hide-details
+                class="ml-3"
+              />
             </template>
             <template #subtitle>
               <template v-if="editingId !== account.id">
@@ -75,6 +89,7 @@
             <v-text-field v-model="newForm.asOfDate" label="As of date" type="date" density="compact" hide-details />
           </v-col>
         </v-row>
+        <v-switch v-model="newForm.isExternal" label="External" density="compact" color="primary" hide-details class="ml-3" />
         <v-alert v-if="error" type="error" variant="tonal" class="mt-2" density="compact">{{ error }}</v-alert>
       </v-card-text>
 
@@ -102,12 +117,17 @@ const savingsStore = useSavingsStore()
 const { accounts, loading, error } = storeToRefs(savingsStore)
 
 const editingId = ref(null)
-const editForm = ref({ name: '', balance: 0, asOfDate: '' })
-const newForm = ref({ name: '', balance: '', asOfDate: '' })
+const editForm = ref({ name: '', balance: 0, asOfDate: '', isExternal: false })
+const newForm = ref({ name: '', balance: '', asOfDate: '', isExternal: false })
 
 function startEdit(account) {
   editingId.value = account.id
-  editForm.value = { name: account.name, balance: account.balance, asOfDate: account.asOfDate || '' }
+  editForm.value = {
+    name: account.name,
+    balance: account.balance,
+    asOfDate: account.asOfDate || '',
+    isExternal: !!account.isExternal
+  }
 }
 
 function cancelEdit() {
@@ -119,7 +139,8 @@ async function saveEdit(id) {
     await savingsStore.updateAccount(id, {
       name: editForm.value.name,
       balance: parseFloat(editForm.value.balance),
-      asOfDate: editForm.value.asOfDate || null
+      asOfDate: editForm.value.asOfDate || null,
+      isExternal: editForm.value.isExternal
     })
     editingId.value = null
   } catch {}
@@ -136,9 +157,10 @@ async function addAccount() {
     await savingsStore.createAccount({
       name: newForm.value.name,
       balance: parseFloat(newForm.value.balance),
-      asOfDate: newForm.value.asOfDate || null
+      asOfDate: newForm.value.asOfDate || null,
+      isExternal: newForm.value.isExternal
     })
-    newForm.value = { name: '', balance: '', asOfDate: '' }
+    newForm.value = { name: '', balance: '', asOfDate: '', isExternal: false }
   } catch {}
 }
 

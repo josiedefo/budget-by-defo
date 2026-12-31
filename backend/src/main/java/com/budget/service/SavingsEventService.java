@@ -10,10 +10,13 @@ import com.budget.dto.ReallocateRequest;
 import com.budget.dto.SavingsEventDTO;
 import com.budget.dto.UpdateSavingsEventRequest;
 import com.budget.model.FundGoalType;
+import com.budget.model.SavingsAccountEvent;
+import com.budget.model.SavingsAccountEventType;
 import com.budget.model.SavingsEvent;
 import com.budget.model.SavingsEventType;
 import com.budget.model.SavingsFund;
 import com.budget.model.Transaction;
+import com.budget.repository.SavingsAccountEventRepository;
 import com.budget.repository.SavingsAccountRepository;
 import com.budget.repository.SavingsEventRepository;
 import com.budget.repository.SavingsFundRepository;
@@ -40,6 +43,7 @@ public class SavingsEventService {
     private final SavingsEventRepository savingsEventRepository;
     private final SavingsFundService savingsFundService;
     private final TransactionRepository transactionRepository;
+    private final SavingsAccountEventRepository savingsAccountEventRepository;
 
     public List<SavingsEventDTO> getEventsForFund(Long fundId) {
         return savingsEventRepository.findByFundIdOrderByDateDesc(fundId)
@@ -373,6 +377,16 @@ public class SavingsEventService {
                 fund.getName(), fund.getBalance(), amount));
         }
 
+        if (eventType == SavingsEventType.DEPOSIT_ALLOCATED) {
+            savingsAccountEventRepository.findByTransactionId(request.getTransactionId())
+                    .filter(this::isExternalDeposit)
+                    .ifPresent(e -> {
+                        throw new IllegalStateException(String.format(
+                                "Already a deposit to External account \"%s\". It can't also be a fund deposit.",
+                                e.getAccount().getName()));
+                    });
+        }
+
         // Pool enforcement: same rule as logDeposit and bulkLinkBudgetItem
         if (eventType == SavingsEventType.DEPOSIT_ALLOCATED) {
             BigDecimal currentFundTotal = savingsFundRepository.sumAllActiveFundBalances();
@@ -465,6 +479,20 @@ public class SavingsEventService {
         BigDecimal totalAmount = toLink.stream().map(Transaction::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        // A fund deposit can't also be a deposit to an External account: refuse the whole batch
+        if (eventType == SavingsEventType.DEPOSIT_ALLOCATED) {
+            long externalDeposits = savingsAccountEventRepository
+                    .findByTransactionIdIn(toLink.stream().map(Transaction::getId).collect(Collectors.toList()))
+                    .stream()
+                    .filter(this::isExternalDeposit)
+                    .count();
+            if (externalDeposits > 0) {
+                throw new IllegalStateException(
+                        "Nothing linked: " + externalDeposits + " transaction(s) already a deposit to an " +
+                        "External account. They can't also be fund deposits.");
+            }
+        }
+
         // Pre-flight balance checks
         if (eventType == SavingsEventType.WITHDRAWAL && fund.getBalance().compareTo(totalAmount) < 0) {
             throw new IllegalStateException(
@@ -501,6 +529,11 @@ public class SavingsEventService {
         savingsFundRepository.save(fund);
 
         return new BulkLinkResult(toLink.size(), skipped, transactions.size(), totalAmount);
+    }
+
+    private boolean isExternalDeposit(SavingsAccountEvent event) {
+        return event.getEventType() == SavingsAccountEventType.DEPOSIT
+                && Boolean.TRUE.equals(event.getAccount().getIsExternal());
     }
 
     private void requireNotClosed(SavingsFund fund) {

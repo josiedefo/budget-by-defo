@@ -11,6 +11,7 @@ public interface SavingsAccountRepository extends JpaRepository<SavingsAccount, 
 
     List<SavingsAccount> findAllByIsActiveTrueOrderByNameAsc();
 
-    @Query("SELECT COALESCE(SUM(a.balance), 0) FROM SavingsAccount a WHERE a.isActive = true")
+    /** The pool available to funds: active accounts that are not External. */
+    @Query("SELECT COALESCE(SUM(a.balance), 0) FROM SavingsAccount a WHERE a.isActive = true AND a.isExternal = false")
     BigDecimal sumActiveBalances();
 }
