@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,4 +31,11 @@ public interface SavingsEventRepository extends JpaRepository<SavingsEvent, Long
 
     @Query("SELECT e FROM SavingsEvent e JOIN FETCH e.fund WHERE e.transactionRef IN :transactionRefs")
     List<SavingsEvent> findByTransactionRefIn(@Param("transactionRefs") List<Long> transactionRefs);
+
+    /** Rows of [transaction id, event type, fund id, fund name] for linked transactions dated in the range. */
+    @Query("SELECT t.id, e.eventType, f.id, f.name FROM SavingsEvent e " +
+           "JOIN e.fund f JOIN Transaction t ON t.id = e.transactionRef " +
+           "WHERE t.transactionDate BETWEEN :startDate AND :endDate")
+    List<Object[]> findLinksByTransactionDateBetween(@Param("startDate") LocalDate startDate,
+                                                     @Param("endDate") LocalDate endDate);
 }

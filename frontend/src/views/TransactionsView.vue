@@ -600,7 +600,7 @@ onMounted(async () => {
   const now = new Date()
   await budgetStore.fetchBudget(now.getFullYear(), now.getMonth() + 1)
 
-  const { transactionId, sectionName, budgetItemName, startDate, endDate } = route.query
+  const { transactionId, sectionName, budgetItemName, startDate, endDate, uncategorized } = route.query
 
   if (transactionId) {
     // Replace all filters — never merge with stale filters from a previous session
@@ -610,12 +610,13 @@ onMounted(async () => {
     localFilters.merchant = ''
     localFilters.amount = null
     transactionStore.replaceFilters({ transactionId: Number(transactionId) })
-  } else if (sectionName || budgetItemName || startDate || endDate) {
+  } else if (sectionName || budgetItemName || startDate || endDate || uncategorized === 'true') {
     const newFilters = {}
     if (sectionName) newFilters.sectionName = sectionName
     if (budgetItemName) newFilters.budgetItemName = budgetItemName
     if (startDate) { newFilters.startDate = startDate; localFilters.startDate = startDate }
     if (endDate) { newFilters.endDate = endDate; localFilters.endDate = endDate }
+    if (uncategorized === 'true') newFilters.uncategorized = true
     transactionStore.replaceFilters(newFilters)
   } else {
     // Plain navigation (no URL params): the store may still hold filters from earlier

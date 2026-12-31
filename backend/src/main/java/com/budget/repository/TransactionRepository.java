@@ -21,6 +21,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     List<Transaction> findByTypeOrderByTransactionDateDesc(TransactionType type);
 
+    @Query("SELECT t FROM Transaction t " +
+           "LEFT JOIN FETCH t.section " +
+           "LEFT JOIN FETCH t.budgetItem bi " +
+           "LEFT JOIN FETCH bi.section s " +
+           "LEFT JOIN FETCH s.budget " +
+           "WHERE t.transactionDate BETWEEN :startDate AND :endDate " +
+           "ORDER BY t.transactionDate DESC, t.id DESC")
+    List<Transaction> findForYearReport(
+        @Param("startDate") LocalDate startDate,
+        @Param("endDate") LocalDate endDate);
+
     List<Transaction> findBySectionIdOrderByTransactionDateDesc(Long sectionId);
 
     List<Transaction> findByBudgetItemIdOrderByTransactionDateDesc(Long budgetItemId);

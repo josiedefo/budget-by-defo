@@ -33,4 +33,14 @@ public interface SavingsAccountEventRepository extends JpaRepository<SavingsAcco
     @Query("SELECT e FROM SavingsAccountEvent e JOIN FETCH e.account " +
            "WHERE e.transaction.id IN :transactionIds")
     List<SavingsAccountEvent> findByTransactionIdIn(@Param("transactionIds") List<Long> transactionIds);
+
+    /** Rows of [transaction id, event type] for linked transactions dated in the range. */
+    @Query("SELECT e.transaction.id, e.eventType FROM SavingsAccountEvent e " +
+           "WHERE e.transaction.transactionDate BETWEEN :startDate AND :endDate")
+    List<Object[]> findLinksByTransactionDateBetween(@Param("startDate") LocalDate startDate,
+                                                     @Param("endDate") LocalDate endDate);
+
+    @Query("SELECT e FROM SavingsAccountEvent e JOIN FETCH e.account a " +
+           "WHERE a.isActive = true ORDER BY e.id ASC")
+    List<SavingsAccountEvent> findAllOfActiveAccounts();
 }

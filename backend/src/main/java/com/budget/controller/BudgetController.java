@@ -3,8 +3,10 @@ package com.budget.controller;
 import com.budget.dto.BudgetDTO;
 import com.budget.dto.CopyBudgetRequest;
 import com.budget.dto.ItemInsightDTO;
+import com.budget.dto.YearReportDTO;
 import com.budget.dto.YearlySummaryDTO;
 import com.budget.service.BudgetService;
+import com.budget.service.YearReportService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 public class BudgetController {
 
     private final BudgetService budgetService;
+    private final YearReportService yearReportService;
 
     @GetMapping("/{year}/{month}")
     public ResponseEntity<BudgetDTO> getBudget(
@@ -40,6 +43,11 @@ public class BudgetController {
     public ResponseEntity<YearlySummaryDTO> getYearlySummary(@PathVariable Integer year) {
         YearlySummaryDTO summary = budgetService.getYearlySummary(year);
         return ResponseEntity.ok(summary);
+    }
+
+    @GetMapping("/{year}/report")
+    public ResponseEntity<YearReportDTO> getYearReport(@PathVariable Integer year) {
+        return ResponseEntity.ok(yearReportService.getYearReport(year));
     }
 
     @GetMapping("/{year}/item-insight")

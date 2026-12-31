@@ -23,6 +23,10 @@ export const budgetApi = {
     return api.get(`/budgets/${year}`)
   },
 
+  getYearReport(year) {
+    return api.get(`/budgets/${year}/report`)
+  },
+
   getItemInsight(year, section, item) {
     return api.get(`/budgets/${year}/item-insight`, {
       params: { section, item }

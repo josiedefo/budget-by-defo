@@ -1,28 +1,48 @@
 <template>
   <v-container fluid class="pa-2 pa-sm-4">
     <v-card ref="selectorRef" class="mb-4">
-      <v-card-text class="d-flex align-center justify-center">
-        <v-btn icon variant="text" @click="selectedYear--">
-          <v-icon>mdi-chevron-left</v-icon>
-        </v-btn>
+      <v-card-text>
+        <div class="d-flex align-center justify-center">
+          <v-btn icon variant="text" @click="selectedYear--">
+            <v-icon>mdi-chevron-left</v-icon>
+          </v-btn>
 
-        <v-select
-          v-model="selectedYear"
-          :items="years"
-          density="compact"
-          hide-details
-          variant="outlined"
-          class="mx-4"
-          style="max-width: 120px"
-        ></v-select>
+          <v-select
+            v-model="selectedYear"
+            :items="years"
+            density="compact"
+            hide-details
+            variant="outlined"
+            class="mx-4"
+            style="max-width: 120px"
+          ></v-select>
 
-        <v-btn icon variant="text" @click="selectedYear++">
-          <v-icon>mdi-chevron-right</v-icon>
-        </v-btn>
+          <v-btn icon variant="text" @click="selectedYear++">
+            <v-icon>mdi-chevron-right</v-icon>
+          </v-btn>
+        </div>
+
+        <div class="d-flex justify-center mt-3">
+          <v-btn-toggle
+            :model-value="reportMode ? 'report' : 'months'"
+            mandatory
+            density="compact"
+            variant="outlined"
+            divided
+            role="group"
+            aria-label="Yearly view"
+            @update:model-value="setView"
+          >
+            <v-btn value="months" prepend-icon="mdi-calendar">Months</v-btn>
+            <v-btn value="report" prepend-icon="mdi-file-chart-outline">Report</v-btn>
+          </v-btn-toggle>
+        </div>
       </v-card-text>
     </v-card>
 
-    <v-row v-if="loading" class="justify-center mt-8">
+    <YearReport v-if="reportMode" :year="props.year" />
+
+    <v-row v-else-if="loading" class="justify-center mt-8">
       <v-progress-circular indeterminate color="primary" size="64"></v-progress-circular>
     </v-row>
 
@@ -144,15 +164,18 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useBudgetStore } from '@/stores/budget'
+import YearReport from '@/components/YearReport.vue'
 
 const props = defineProps({
   year: { type: Number, required: true }
 })
 
+const route = useRoute()
 const router = useRouter()
+const reportMode = computed(() => route.query.view === 'report')
 const budgetStore = useBudgetStore()
 const { yearlySummary, loading, error } = storeToRefs(budgetStore)
 
@@ -208,17 +231,26 @@ function viewInsights(keyItem) {
   })
 }
 
+function setView(view) {
+  const query = { ...route.query, view: view === 'report' ? 'report' : undefined }
+  router.push({ name: 'yearly', params: { year: selectedYear.value }, query })
+}
+
 watch(selectedYear, (newYear) => {
-  router.push({ name: 'yearly', params: { year: newYear } })
+  router.push({ name: 'yearly', params: { year: newYear }, query: route.query })
 })
 
 watch(() => props.year, (y) => {
   selectedYear.value = y
-  loadYearlySummary()
+})
+
+// The summary is only needed by the Months view
+watch([() => props.year, reportMode], () => {
+  if (route.name === 'yearly' && !reportMode.value) loadYearlySummary()
 })
 
 onMounted(() => {
-  loadYearlySummary()
+  if (!reportMode.value) loadYearlySummary()
   const observer = new IntersectionObserver(([entry]) => {
     showStickyLabel.value = !entry.isIntersecting
   })

@@ -242,6 +242,40 @@ Both are populated in `TransactionService.getTransactions()` via bulk queries (`
 - Same logic for `allLinkedToFund`
 - Used by `BudgetSection` on mount (batch fetch) and by `BulkSavingsLinkDialog` on open
 
+### Year Report (`GET /api/budgets/{year}/report`, `YearReportService`)
+- Read-only report behind the "Months | Report" switch on the Yearly tab (`/budget/:year?view=report`).
+- **Account links decide what moved, fund links only explain spending.** Accounts hold the real money. If a
+  transaction has an account link, it alone decides the treatment.
+- A **counted transaction** is dated in the year and has a non-excluded budget item of its own year and month. The
+  **Savings section** is a non-income section whose trimmed name equals "Savings", ignoring case. Each counted
+  transaction gets the first treatment that matches:
+
+| # | Type | Links and place | Treatment |
+|---|---|---|---|
+| 1 | Expense | Account deposit | Moved in |
+| 2 | Expense | Account withdrawal | Living cost, paid from savings |
+| 3 | Expense | Fund withdrawal | Living cost, paid from savings |
+| 4 | Expense | Fund deposit | Needs an account link |
+| 5 | Expense | No link, in the Savings section | Needs an account link |
+| 6 | Expense | No link, elsewhere | Living cost |
+| 7 | Income | Account withdrawal | Taken back out |
+| 8 | Income | Account deposit | Ordinary, already in left over |
+| 9 | Income | No account link, in the Savings section | Taken back out |
+| 10 | Income | Fund withdrawal, in an income section | Ordinary income, listed as a possible transfer |
+| 11 | Income | Anything else | Ordinary |
+
+Income items named "From ... savings" or "From ... fund" without an account withdrawal link are listed as possible
+transfers. This is a warning only and never changes a total.
+
+The page shows total saved as "Saved from income" and keeps text to numbers, labels and things to act on. The API still
+returns fields the page does not show, such as `leftOver` and `assumedOpenings`.
+
+- **Two ways to reach total saved**, always equal: left over + moved in - taken back out, and
+  income - living costs - needs an account link.
+- **Past balances are worked back from the current balance, an opening balance counts as always there; never use
+  `balanceAfter`**, which goes stale when events are edited, deleted or back-dated. An opening balance is an account's
+  first event, a deposit without a transaction with the note "Initial balance".
+
 ### Spending Insights (per-item, `GET /api/budgets/{year}/item-insight`)
 - Reached by clicking a budget item's name in the Monthly view, or a key-item chip in the Yearly
   view — it is not a top-level tab.
@@ -315,6 +349,7 @@ Clicking the `mdi-open-in-new` icon on a savings event row navigates to `/transa
 | Method | Endpoint | Notes |
 |--------|----------|-------|
 | GET | `/api/budgets/{year}/item-insight` | Per-item year insight; params `section`, `item` (matched case-insensitively) |
+| GET | `/api/budgets/{year}/report` | Year report; 400 for a year outside 1900 to 2200 |
 
 ### Transactions
 | Method | Endpoint | Notes |

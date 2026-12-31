@@ -118,7 +118,7 @@ public class BudgetService {
     }
 
     /** Rejects impossible year/month values with a 400 instead of a 500 from YearMonth.of. */
-    private static void validateYearMonth(Integer year, Integer month) {
+    static void validateYearMonth(Integer year, Integer month) {
         if (year == null || year < 1900 || year > 2200) {
             throw new IllegalArgumentException("Invalid year: " + year);
         }
@@ -243,7 +243,8 @@ public class BudgetService {
      * getYearlySummary and getItemInsight so both report identical numbers. N+1 by design (one
      * findByIdWithSectionsAndItems + one actuals query per month) — acceptable for a 12-row scan.
      */
-    private List<BudgetDTO> loadYearBudgetsWithActuals(Integer year) {
+    @Transactional(readOnly = true)
+    public List<BudgetDTO> loadYearBudgetsWithActuals(Integer year) {
         List<Budget> budgets = budgetRepository.findByYearOrderByMonthAsc(year);
 
         List<BudgetDTO> budgetDTOs = new ArrayList<>();
