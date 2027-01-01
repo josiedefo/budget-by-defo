@@ -74,7 +74,11 @@ export const LABELS = {
   FUND_ITEM_BULK_LINKED: "Linked a budget item's transactions to a savings fund at once",
   FUND_SELECTION_BULK_LINKED: 'Linked selected transactions to a savings fund at once',
   FUND_UNLINKED: 'Unlinked a transaction from a savings fund',
-  FUND_ENTRY_DELETED: 'Deleted a savings fund entry'
+  FUND_ENTRY_DELETED: 'Deleted a savings fund entry',
+  NET_WORTH_ITEM_ADDED: 'Added a net worth item',
+  NET_WORTH_ITEM_EDITED: 'Edited a net worth item',
+  NET_WORTH_ITEM_DELETED: 'Deleted a net worth item',
+  NET_WORTH_VALUES_SAVED: 'Saved net worth values'
 }
 
 /** Reads log messages. Marked lines that do not match the format are counted as unreadable. */

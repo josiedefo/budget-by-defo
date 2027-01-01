@@ -26,8 +26,8 @@ class YearReportCommittedDataApiTest extends YearReportTestSupport {
         JsonNode r = report(2024);
 
         money(r, "totalSaved", "10000");
-        money(r, "savingsBalance.start", "40000");
-        money(r, "savingsBalance.end", "45300");
+        money(r, "netWorth.savings.start", "40000");
+        money(r, "netWorth.savings.end", "45300");
         money(r, "emergencyFund.monthsCovered", "0.3");
     }
 }

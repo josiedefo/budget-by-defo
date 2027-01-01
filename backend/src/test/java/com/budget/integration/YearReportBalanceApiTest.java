@@ -14,7 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
-/** Savings balance, opening balances, emergency fund and savings rate. */
+/** Savings balance (netWorth.savings), opening balances, emergency fund and savings rate. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -39,18 +39,18 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
         long thousand = accountDeposit(e.account(), "1000.00", "2024-06-01");
 
         JsonNode r = report(2024);
-        money(r, "savingsBalance.end", "46300");
-        money(r, "savingsBalance.start", "40000");
+        money(r, "netWorth.savings.end", "46300");
+        money(r, "netWorth.savings.start", "40000");
 
         call(put("/api/savings/accounts/events/" + thousand), "{\"amount\":600.00,\"eventDate\":\"2024-06-01\"}");
         JsonNode edited = report(2024);
-        money(edited, "savingsBalance.end", "45900");
-        money(edited, "savingsBalance.start", "40000");
+        money(edited, "netWorth.savings.end", "45900");
+        money(edited, "netWorth.savings.start", "40000");
 
         call(delete("/api/savings/accounts/events/" + thousand), null);
         JsonNode deleted = report(2024);
-        money(deleted, "savingsBalance.end", "45300");
-        money(deleted, "savingsBalance.change", "5300");
+        money(deleted, "netWorth.savings.end", "45300");
+        money(deleted, "netWorth.savings.change", "5300");
     }
 
     @Test
@@ -60,15 +60,9 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
 
         JsonNode r = report(2024);
 
-        money(r, "savingsBalance.start", "45000");
-        money(r, "savingsBalance.end", "50300");
-        money(r, "savingsBalance.change", "5300");
-        JsonNode opening = row(r.get("savingsBalance").get("assumedOpenings"), "accountName", "Online savings");
-        assertThat(opening).isNotNull();
-        assertThat(opening.get("openedOn").asString()).isEqualTo("2024-03-01");
-        money(opening, "amount", "5000");
-        // The first account was added on Dec 31, 2023, so it is not assumed for 2024
-        assertThat(at(r, "savingsBalance.assumedOpenings").size()).isEqualTo(1);
+        money(r, "netWorth.savings.start", "45000");
+        money(r, "netWorth.savings.end", "50300");
+        money(r, "netWorth.savings.change", "5300");
     }
 
     @Test
@@ -77,15 +71,12 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
         onlineSavings();
 
         JsonNode y2023 = report(2023);
-        money(y2023, "savingsBalance.start", "45000");
-        money(y2023, "savingsBalance.end", "45000");
-        money(y2023, "savingsBalance.change", "0");
-        assertThat(at(y2023, "savingsBalance.assumedOpenings").size()).isEqualTo(2);
-        assertThat(at(y2023, "savingsBalance.assumedOpenings.0.accountName").asString()).isEqualTo("Main savings");
-        assertThat(at(y2023, "savingsBalance.assumedOpenings.1.accountName").asString()).isEqualTo("Online savings");
+        money(y2023, "netWorth.savings.start", "45000");
+        money(y2023, "netWorth.savings.end", "45000");
+        money(y2023, "netWorth.savings.change", "0");
 
-        money(report(2025), "savingsBalance.start", "50300");
-        isNull(report(2022), "savingsBalance");
+        money(report(2025), "netWorth.savings.start", "50300");
+        isNull(report(2022), "netWorth");
     }
 
     @Test
@@ -93,9 +84,9 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
         long account = account("Only", "15000.00", "2024-03-01");
         accountDeposit(account, "1000.00", "2024-06-10");
         JsonNode r = report(2024);
-        money(r, "savingsBalance.start", "15000");
-        money(r, "savingsBalance.end", "16000");
-        money(r, "savingsBalance.change", "1000");
+        money(r, "netWorth.savings.start", "15000");
+        money(r, "netWorth.savings.end", "16000");
+        money(r, "netWorth.savings.change", "1000");
     }
 
     @Test
@@ -103,11 +94,9 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
         long account = account("Only", "5000.00", "2024-03-01");
         linkAccount(expense("2024-02-01", "Misc/Transfer", "500.00"), account, "DEPOSIT");
         JsonNode r = report(2024);
-        money(r, "savingsBalance.start", "5000");
-        money(r, "savingsBalance.end", "5500");
-        money(r, "savingsBalance.change", "500");
-        money(r, "savingsBalance.linkedChange", "500");
-        money(r, "savingsBalance.otherChange", "0");
+        money(r, "netWorth.savings.start", "5000");
+        money(r, "netWorth.savings.end", "5500");
+        money(r, "netWorth.savings.change", "500");
     }
 
     @Test
@@ -115,9 +104,8 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
         long account = account("Only", "0.00", "2024-01-01");
         accountDeposit(account, "700.00", "2024-05-05");
         JsonNode r = report(2024);
-        money(r, "savingsBalance.start", "0");
-        money(r, "savingsBalance.change", "700");
-        assertThat(at(r, "savingsBalance.assumedOpenings").size()).isZero();
+        money(r, "netWorth.savings.start", "0");
+        money(r, "netWorth.savings.change", "700");
     }
 
     @Test
@@ -128,19 +116,19 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
 
         call(put("/api/savings/accounts/events/" + opening), "{\"amount\":6000.00,\"eventDate\":\"2024-03-01\"}");
         JsonNode amountChanged = report(2024);
-        money(amountChanged, "savingsBalance.start", "46000");
-        money(amountChanged, "savingsBalance.end", "51300");
-        money(amountChanged, "savingsBalance.change", "5300");
+        money(amountChanged, "netWorth.savings.start", "46000");
+        money(amountChanged, "netWorth.savings.end", "51300");
+        money(amountChanged, "netWorth.savings.change", "5300");
 
         call(put("/api/savings/accounts/events/" + opening), "{\"amount\":5000.00,\"eventDate\":\"2024-03-01\",\"note\":\"moved over\"}");
         JsonNode noteChanged = report(2024);
-        money(noteChanged, "savingsBalance.start", "40000");
-        money(noteChanged, "savingsBalance.otherChange", "5300");
-        assertThat(at(noteChanged, "savingsBalance.assumedOpenings").size()).isZero();
+        money(noteChanged, "netWorth.savings.start", "40000");
+        money(noteChanged, "netWorth.savings.end", "50300");
+        money(noteChanged, "netWorth.savings.change", "10300");
     }
 
     @Test
-    void ac50_openingAfterTheYearIsStillReported_andEventOnJanuary1IsChange() throws Exception {
+    void ac50_openingAfterTheYearCounts_andEventOnJanuary1IsChange() throws Exception {
         long first = account("Only", "100.00", "2023-06-01");
         accountDeposit(first, "10.00", "2024-01-01");
         accountWithdrawal(first, "4.00", "2024-12-31");
@@ -148,11 +136,9 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
 
         JsonNode r = report(2024);
 
-        money(r, "savingsBalance.start", "150");
-        money(r, "savingsBalance.end", "156");
-        money(r, "savingsBalance.change", "6");
-        assertThat(at(r, "savingsBalance.assumedOpenings").size()).isEqualTo(1);
-        assertThat(at(r, "savingsBalance.assumedOpenings.0.accountName").asString()).isEqualTo("Later");
+        money(r, "netWorth.savings.start", "150");
+        money(r, "netWorth.savings.end", "156");
+        money(r, "netWorth.savings.change", "6");
     }
 
     @Test
@@ -164,9 +150,10 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
 
         JsonNode r = report(today.getYear());
 
-        assertThat(at(r, "savingsBalance.endDate").asString()).isEqualTo(today.toString());
-        money(r, "savingsBalance.end", "1100");
-        money(r, "savingsBalance.change", "100");
+        assertThat(at(r, "netWorth.endDate").asString()).isEqualTo(today.toString());
+        money(r, "netWorth.savings.end", "1100");
+        // On January 1 the deposit dated today is still dated after December 31, so it is part of the change
+        money(r, "netWorth.savings.change", "100");
     }
 
     @Test
@@ -175,17 +162,16 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
         long gone = account("Gone", "900.00", "2023-12-31");
         accountDeposit(gone, "50.00", "2024-02-02");
         accountDeposit(kept, "1.00", "2024-02-02");
-        assertThat(at(report(2024), "savingsBalance.hasRemovedAccounts").asBoolean()).isFalse();
 
         removeAccount(gone);
         JsonNode r = report(2024);
 
-        money(r, "savingsBalance.start", "100");
-        money(r, "savingsBalance.end", "101");
-        assertThat(at(r, "savingsBalance.hasRemovedAccounts").asBoolean()).isTrue();
+        money(r, "netWorth.savings.start", "100");
+        money(r, "netWorth.savings.end", "101");
 
         removeAccount(kept);
-        isNull(report(2024), "savingsBalance");
+        // no counted account and no value: nothing for a past year
+        isNull(report(2024), "netWorth");
     }
 
     @Test
@@ -196,7 +182,7 @@ class YearReportBalanceApiTest extends YearReportTestSupport {
 
         JsonNode r = report(LocalDate.now().getYear() + 1);
 
-        isNull(r, "savingsBalance");
+        isNull(r, "netWorth");
         isNull(r, "emergencyFund");
     }
 

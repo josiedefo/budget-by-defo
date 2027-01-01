@@ -688,8 +688,12 @@ class ExternalAccountsApiTest {
 
     // ---- unchanged behaviour ----
 
+    /**
+     * Was "the report returns the same response". Spec 2026-12-31-net-worth-and-savings-by-goal replaces that with
+     * AC-9 and AC-10: the savings balance leaves External accounts out, everything else stays.
+     */
     @Test
-    void ac23_yearReportIsUnchanged() throws Exception {
+    void ac23_yearReportChangesOnlyInNetWorth() throws Exception {
         account("Checking", "10000.00");
         long ira = account("IRA", "1000.00");
         Batch batch = batch(3, "500.00");
@@ -698,8 +702,26 @@ class ExternalAccountsApiTest {
         assertThat(before.toString()).contains("1500");
 
         external(ira, true);
+        JsonNode after = ok("GET", "/api/budgets/2021/report", null);
 
+        assertSavings(before, "11000", "12500", "1500");
+        assertSavings(after, "10000", "10000", "0");
+        var restBefore = (tools.jackson.databind.node.ObjectNode) before.deepCopy();
+        var restAfter = (tools.jackson.databind.node.ObjectNode) after.deepCopy();
+        restBefore.remove("netWorth");
+        restAfter.remove("netWorth");
+        assertThat(restAfter).isEqualTo(restBefore);
+        assertThat(restAfter.toString()).contains("1500");
+
+        external(ira, false);
         assertThat(ok("GET", "/api/budgets/2021/report", null)).isEqualTo(before);
+    }
+
+    private static void assertSavings(JsonNode report, String start, String end, String change) {
+        JsonNode savings = report.get("netWorth").get("savings");
+        assertThat(savings.get("start").decimalValue()).isEqualByComparingTo(start);
+        assertThat(savings.get("end").decimalValue()).isEqualByComparingTo(end);
+        assertThat(savings.get("change").decimalValue()).isEqualByComparingTo(change);
     }
 
     @Test

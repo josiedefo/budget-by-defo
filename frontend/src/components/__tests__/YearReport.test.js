@@ -7,10 +7,11 @@ import YearReport from '@/components/YearReport.vue'
 import yearReportSource from '@/components/YearReport.vue?raw'
 import transactionListSource from '@/components/ReportTransactionList.vue?raw'
 import { budgetApi } from '@/services/api'
-import { baseReport, balance, fund, fixtureE, fixtureV } from '../../../tests/yearReportData'
+import { baseReport, netWorth, savings, fund, fixtureE, fixtureV } from '../../../tests/yearReportData'
 
 vi.mock('@/services/api', () => ({
-  budgetApi: { getYearReport: vi.fn() }
+  budgetApi: { getYearReport: vi.fn() },
+  netWorthApi: { getAll: vi.fn(), saveValues: vi.fn() }
 }))
 
 const vuetify = createVuetify({ components, directives })
@@ -64,6 +65,8 @@ const terms = () => wrapper.findAll('.calculation .term').map(term => [
   term.find('.value').text()
 ])
 const cents = money => Math.round(Number(money.replace(/[$,]/g, '')) * 100)
+/** The classes that colour an amount: the component's own, or the theme's. */
+const colourOf = node => node.classes().filter(c => /^(green|red)$|success|error/.test(c))
 
 /** Opens every expandable part, including the "Show all" buttons of long lists. */
 async function openEverything() {
@@ -99,13 +102,8 @@ const notCounted = {
 const everything = () => fixtureE({
   year: new Date().getFullYear(),
   takenOut: 400,
-  takenOutItems: [{ sectionName: 'Income', itemName: 'From savings', amount: 400, inSavingsSection: false }],
-  savingsBalance: balance({ endDate: `${new Date().getFullYear()}-06-15`, hasRemovedAccounts: true,
-    assumedOpenings: [{ accountName: 'Online savings', openedOn: '2024-03-01', amount: 3000 }] }),
+  netWorth: netWorth({ endDate: `${new Date().getFullYear()}-06-15` }),
   emergencyFund: fund({ names: ['Emergency', 'emergency - car'], monthsAveraged: 10 }),
-  movedInItems: [
-    { sectionName: 'Savings', itemName: 'Emergency', amount: 7000, inSavingsSection: true },
-    { sectionName: 'Misc', itemName: 'Transfer', amount: 250, inSavingsSection: false }],
   ...transfers(transfer(5, 700, 'FUND_ONLY', 'Salary'), transfer(6, 50, 'LINKED_AS_DEPOSIT'),
     transfer(7, 20, 'POSSIBLE_TRANSFER')),
   plansTooLow: misses(6, 'Low'),
@@ -122,29 +120,34 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('Savings accounts card', () => {
-  const balances = () => card('Savings accounts').findAll('.balance')
-    .map(b => [b.find('.label').text(), b.find('.value').text()])
+// Spec 2026-12-31: the "Savings accounts" card is gone. Its balances are in "Net worth", the fund is at the bottom of
+// "Savings by goal".
+describe('Savings accounts and emergency fund', () => {
+  // With nothing entered, "Net worth" shows the savings accounts alone
+  const balances = () => card('Net worth').findAll('.summary-row')
+    .map(row => row.findAll(':scope > span').map(s => s.text()))
 
   it('AC-45 / AC-47: fixture E balances and the emergency fund bar', async () => {
     await show(fixtureE())
     expect(balances()).toEqual([['Jan 1', '$40,000.00'], ['Dec 31', '$45,300.00'], ['Change', '+$5,300.00']])
-    const savings = card('Savings accounts')
-    expect(savings.find('h3').text()).toBe('Emergency fund')
+    expect(card('Net worth').find('h3').text()).toBe('Savings accounts')
+    const emergency = card('Savings by goal')
+    expect(emergency.find('h3').text()).toBe('Emergency fund')
     // VCard has its own loader bar, so look for the fund bar only inside .fund-bar
-    const bar = savings.find('.fund-bar').findComponent({ name: 'VProgressLinear' })
+    const bar = emergency.find('.fund-bar').findComponent({ name: 'VProgressLinear' })
     expect(Number(bar.props('modelValue'))).toBeCloseTo(73.33, 2)
     expect(bar.attributes('aria-hidden')).toBe('true')
-    expect(clean(savings.find('.fund-bar').text())).toBe('73%')
-    expect(cardText('Savings accounts')).toContain('$22,000.00 of $30,000.00, 0.3 months of living costs')
+    expect(clean(emergency.find('.fund-bar').text())).toBe('73%')
+    expect(cardText('Savings by goal')).toContain('$22,000.00 of $30,000.00, 0.3 months of living costs')
   })
 
   it('AC-46: fixture V has balances, no emergency fund and no "To fix" box', async () => {
     await show(fixtureV())
     expect(balances()).toEqual([['Jan 1', '$40,000.00'], ['Dec 31', '$47,000.00'], ['Change', '+$7,000.00']])
-    expect(cardText('Savings accounts')).not.toContain('Emergency fund')
-    expect(card('Savings accounts').find('.fund-bar').exists()).toBe(false)
-    expect(card('Savings accounts').find('.v-card-text .v-progress-linear').exists()).toBe(false)
+    expect(card('Savings by goal')).toBeUndefined()
+    expect(text()).not.toContain('Emergency fund')
+    expect(wrapper.find('.fund-bar').exists()).toBe(false)
+    expect(card('Net worth').find('.v-card-text .v-progress-linear').exists()).toBe(false)
     expect(fixBox().exists()).toBe(false)
     expect(text()).not.toContain('to link')
   })
@@ -152,21 +155,21 @@ describe('Savings accounts card', () => {
   it('AC-48: without a target there is no bar or percentage, and months have one decimal', async () => {
     await show(fixtureE({ emergencyFund: fund({ balance: 21000, target: null, progress: null,
       monthsAveraged: 10, averageMonthlyLivingCosts: 7000, monthsCovered: 3 }) }))
-    expect(cardText('Savings accounts')).toContain('$21,000.00, 3.0 months of living costs')
-    expect(cardText('Savings accounts')).not.toContain('%')
-    expect(card('Savings accounts').find('.fund-bar').exists()).toBe(false)
-    expect(card('Savings accounts').find('.v-card-text .v-progress-linear').exists()).toBe(false)
+    expect(cardText('Savings by goal')).toContain('$21,000.00, 3.0 months of living costs')
+    expect(cardText('Savings by goal')).not.toContain('%')
+    expect(card('Savings by goal').find('.fund-bar').exists()).toBe(false)
+    expect(card('Savings by goal').find('.v-card-text .v-progress-linear').exists()).toBe(false)
   })
 
   it('exactly one month is singular', async () => {
     await show(fixtureE({ emergencyFund: fund({ monthsCovered: 1 }) }))
-    expect(cardText('Savings accounts')).toContain('1.0 month of living costs')
+    expect(cardText('Savings by goal')).toContain('1.0 month of living costs')
     expect(text()).not.toContain('1.0 months')
   })
 
   it('AC-47: a fund at zero shows 0.0 months and 0%; above target the bar stops at full', async () => {
     await show(fixtureE({ emergencyFund: fund({ balance: 0, target: 60000, progress: 0, monthsCovered: 0 }) }))
-    expect(cardText('Savings accounts')).toContain('$0.00 of $60,000.00, 0.0 months of living costs')
+    expect(cardText('Savings by goal')).toContain('$0.00 of $60,000.00, 0.0 months of living costs')
     expect(clean(wrapper.find('.fund-bar').text())).toBe('0%')
     await reshow(fixtureE({ emergencyFund: fund({ balance: 45000, progress: 1.5 }) }))
     expect(clean(wrapper.find('.fund-bar').text())).toBe('150%')
@@ -176,12 +179,12 @@ describe('Savings accounts card', () => {
   it('AC-53: several funds show their names below, without bar or percentage', async () => {
     await show(fixtureE({ emergencyFund: fund({ names: ['Emergency', 'emergency - car'], balance: 15000,
       target: null, progress: null }) }))
-    const content = cardText('Savings accounts')
+    const content = cardText('Savings by goal')
     expect(content).toContain('$15,000.00')
     expect(content).not.toContain('%')
     expect(content.indexOf('Emergency, emergency - car')).toBeGreaterThan(content.indexOf('$15,000.00'))
     await reshow(fixtureE())
-    expect(card('Savings accounts').findAll('.text-medium-emphasis')).toHaveLength(0)
+    expect(card('Savings by goal').findAll('.text-medium-emphasis')).toHaveLength(0)
   })
 
   it('AC-55: no rate shows nothing below "Saved from income"; no months stops before the comma', async () => {
@@ -189,37 +192,39 @@ describe('Savings accounts card', () => {
       emergencyFund: fund({ monthsCovered: null, averageMonthlyLivingCosts: null, monthsAveraged: 0 }) }))
     expect(wrapper.find('.rate').exists()).toBe(false)
     expect(text()).not.toContain('of income')
-    expect(card('Savings accounts').findAll('.name').map(n => clean(n.text())))
+    expect(card('Savings by goal').findAll('.name').map(n => clean(n.text())))
       .toEqual(['$22,000.00 of $30,000.00'])
   })
 
-  it('AC-57 / AC-77: the card title and contents for balance only, fund only and neither', async () => {
+  it('AC-57 / AC-77: the cards for balance only, fund only and neither', async () => {
     await show(fixtureE({ emergencyFund: null }))
-    expect(card('Savings accounts').find('h3').exists()).toBe(false)
-    expect(cardText('Savings accounts')).not.toContain('Emergency fund')
+    expect(card('Savings by goal')).toBeUndefined()
+    expect(card('Net worth').find('h3').text()).toBe('Savings accounts')
 
-    await reshow(fixtureE({ savingsBalance: null }))
+    // no counted accounts: the net worth card has only its title and button
+    await reshow(fixtureE({ netWorth: netWorth({ savings: null }) }))
+    expect(cardText('Net worth')).toBe('Net worthAdd values')
+    const only = card('Savings by goal')
+    expect(only.find('h3').text()).toBe('Emergency fund')
+    expect(cardText('Savings by goal')).toContain('$22,000.00 of $30,000.00, 0.3 months of living costs')
+    for (const absent of ['Jan 1', 'Dec 31', 'Change', 'Today']) expect(cardText('Savings by goal')).not.toContain(absent)
+
+    await reshow(fixtureE({ netWorth: null, emergencyFund: null }))
+    expect(titles()).toEqual(['To fix', 'Income and living costs', 'Where was the plan wrong?'])
     expect(card('Savings accounts')).toBeUndefined()
-    const only = card('Emergency fund')
-    expect(only.find('h3').exists()).toBe(false)
-    expect(cardText('Emergency fund')).toContain('$22,000.00 of $30,000.00, 0.3 months of living costs')
-    for (const absent of ['Jan 1', 'Dec 31', 'Change', 'Today']) expect(cardText('Emergency fund')).not.toContain(absent)
-
-    await reshow(fixtureE({ savingsBalance: null, emergencyFund: null }))
-    expect(titles()).toEqual(['To fix', 'Did we get ahead?', 'Where did it all go?', 'Where was the plan wrong?'])
   })
 
   it('AC-51: "Today" when the end date is not December 31, "Dec 31" otherwise', async () => {
-    await show(fixtureE({ savingsBalance: balance({ endDate: '2026-06-15' }) }))
+    await show(fixtureE({ netWorth: netWorth({ endDate: '2026-06-15' }) }))
     expect(balances()[1]).toEqual(['Today', '$45,300.00'])
-    expect(cardText('Savings accounts')).not.toContain('Dec 31')
-    await reshow(fixtureE({ year: 2026, savingsBalance: balance({ endDate: '2026-12-31' }) }))
+    expect(cardText('Net worth')).not.toContain('Dec 31')
+    await reshow(fixtureE({ year: 2026, netWorth: netWorth({ endDate: '2026-12-31' }) }))
     expect(balances()[1]).toEqual(['Dec 31', '$45,300.00'])
   })
 
+  // The API no longer sends assumed openings or removed accounts; the figures and the absent text stay
   it('AC-50 / AC-52 / AC-60: assumed openings and removed accounts add nothing to the page', async () => {
-    await show(fixtureE({ savingsBalance: balance({ start: 45000, end: 50300, hasRemovedAccounts: true,
-      assumedOpenings: [{ accountName: 'Online savings', openedOn: '2024-03-01', amount: 5000 }] }) }))
+    await show(fixtureE({ netWorth: netWorth({ savings: savings({ start: 45000, end: 50300, change: 5300 }) }) }))
     expect(balances()).toEqual([['Jan 1', '$45,000.00'], ['Dec 31', '$50,300.00'], ['Change', '+$5,300.00']])
     for (const absent of ['Online savings', 'was added on', 'Opening balance', 'opening balance', 'removed',
       'counted twice']) {
@@ -228,26 +233,27 @@ describe('Savings accounts card', () => {
   })
 
   it('AC-82: minus signs on change and total saved; change neutral, total saved red; zero has no sign', async () => {
-    await show(fixtureE({ totalSaved: -6000, savingsBalance: balance({ change: -1500 }) }))
-    const change = () => card('Savings accounts').findAll('.balance .value')[2]
+    const withChange = change => netWorth({ savings: savings({ change }) })
+    await show(fixtureE({ totalSaved: -6000, netWorth: withChange(-1500) }))
+    const change = () => card('Net worth').findAll('.summary-row .amount')[2]
     const saved = () => wrapper.find('.result .value')
     expect(change().text()).toBe('-$1,500.00')
-    expect(change().classes().filter(c => /success|error/.test(c))).toEqual([])
+    expect(colourOf(change())).toEqual([])
     expect(saved().text()).toBe('-$6,000.00')
-    expect(saved().classes()).toContain('text-error')
+    expect(colourOf(saved())).toEqual(['red'])
 
-    await reshow(fixtureE({ totalSaved: 0, savingsBalance: balance({ change: 0 }) }))
+    await reshow(fixtureE({ totalSaved: 0, netWorth: withChange(0) }))
     expect(change().text()).toBe('$0.00')
     expect(saved().text()).toBe('$0.00')
-    expect(saved().classes()).toContain('text-success')
+    expect(colourOf(saved())).toEqual(['green'])
 
-    await reshow(fixtureE({ savingsBalance: balance({ change: 7 }) }))
+    await reshow(fixtureE({ netWorth: withChange(7) }))
     expect(change().text()).toBe('+$7.00')
-    expect(change().classes().filter(c => /success|error/.test(c))).toEqual([])
+    expect(colourOf(change())).toEqual([])
   })
 })
 
-describe('Did we get ahead?', () => {
+describe('Income and living costs: the calculation', () => {
   it('AC-1 / AC-71: fixture V has three terms and the rate', async () => {
     await show(fixtureV())
     expect(terms()).toEqual([
@@ -268,9 +274,6 @@ describe('Did we get ahead?', () => {
       ['-', 'To link', '$2,000.00'],
       ['=', 'Saved from income', '$10,000.00']])
     expect(clean(wrapper.find('.result .rate').text())).toBe('10.0% of income')
-    await buttonByText('Moved to and from savings').trigger('click')
-    expect(wrapper.find('#report-moved').findAll('h3').map(h => clean(h.text()))).toEqual(
-      ['Put in$7,000.00', 'Spent from savings$2,000.00'])
   })
 
   it('AC-6: after linking as a deposit there is no "To link" and no "To fix"', async () => {
@@ -306,8 +309,14 @@ describe('Did we get ahead?', () => {
 
   it('colours: income green, living costs red, "To link" plain, saved green when zero or more', async () => {
     await show(fixtureE())
-    const classes = wrapper.findAll('.calculation .value').map(v => v.classes().filter(c => /success|error/.test(c)))
-    expect(classes).toEqual([['text-success'], ['text-error'], [], ['text-success']])
+    const classes = () => wrapper.findAll('.calculation .value').map(colourOf)
+    expect(classes()).toEqual([['green'], ['red'], [], ['green']])
+
+    // "Saved from income" follows its sign, zero included; income and living costs keep their colours
+    for (const [totalSaved, colour] of [[-0.01, 'red'], [0, 'green']]) {
+      await reshow(fixtureE({ totalSaved }))
+      expect(classes(), String(totalSaved)).toEqual([['green'], ['red'], [], [colour]])
+    }
   })
 
   it('AC-43: the signs are hidden from screen readers and read as "minus" and "equals"', async () => {
@@ -360,57 +369,15 @@ describe('Did we get ahead?', () => {
     expect(wrapper.find('#report-income').exists()).toBe(false)
   })
 
-  it('AC-2 / AC-76: the three groups in order, with totals and rows', async () => {
+  it('AC-63: "Moved to and from savings", its groups and the old titles are nowhere', async () => {
     await show(fixtureV())
-    const toggle = buttonByText('Moved to and from savings')
-    expect(toggle.attributes('aria-expanded')).toBe('false')
-    expect(displayed(controlled(toggle))).toBe(false)
-    await toggle.trigger('click')
-    expect(toggle.attributes('aria-expanded')).toBe('true')
-    const region = controlled(toggle)
-    expect(region.findAll('h3').map(h => clean(h.text()))).toEqual(
-      ['Put in$9,000.00', 'Taken out$2,000.00', 'Spent from savings$1,800.00'])
-    expect(region.findAll('div.line').map(l => clean(l.text()))).toEqual(
-      ['Savings / Emergency$9,000.00', 'Income / From savings$2,000.00', 'Vacation$1,800.00'])
-    expect(region.findAll('.v-chip')).toHaveLength(0)
-    expect(region.findAllComponents(RouterLinkStub).map(l => l.props('to').query)).toEqual(
-      [{ section: 'Savings', item: 'Emergency' }, { section: 'Income', item: 'From savings' }])
-    expect(card('Did we get ahead?').text()).toContain('Spent from savings')
-    await buttonByText('Income by source').trigger('click')
-    expect(wrapper.find('#report-income').text()).not.toContain('From savings')
-  })
-
-  it('AC-4: unknown funds are "No fund", alone or after the named ones', async () => {
-    await show(fixtureE())
-    await buttonByText('Moved to and from savings').trigger('click')
-    expect(wrapper.findAll('#report-moved div.line').map(l => clean(l.text()))).toContain('No fund$2,000.00')
-    await reshow(fixtureE({ paidFromSavings: { amount: 2000,
-      funds: [{ name: 'Vacation', amount: 1800 }, { name: null, amount: 200 }] } }))
-    await buttonByText('Moved to and from savings').trigger('click')
-    expect(wrapper.findAll('#report-moved div.line').map(l => clean(l.text())).slice(-2))
-      .toEqual(['Vacation$1,800.00', 'No fund$200.00'])
-  })
-
-  it('AC-76: a group without rows is hidden, and without any group the whole part', async () => {
-    await show(fixtureE({ movedInItems: [], movedIn: 0 }))
-    await buttonByText('Moved to and from savings').trigger('click')
-    expect(wrapper.findAll('#report-moved h3').map(h => clean(h.text()))).toEqual(['Spent from savings$2,000.00'])
-    await reshow(baseReport({ savingsBalance: balance() }))
-    expect(buttonByText('Moved to and from savings')).toBeUndefined()
+    await openEverything()
+    for (const absent of ['Moved to and from savings', 'Put in', 'Taken out', 'Spent from savings', 'No fund',
+      'Not under Savings', 'Did we get ahead?', 'Where did it all go?']) {
+      expect(text()).not.toContain(absent)
+    }
     expect(wrapper.find('#report-moved').exists()).toBe(false)
-  })
-
-  it('AC-19: a put-in row outside the Savings section has the chip, without a hint', async () => {
-    await show(fixtureE({ movedInItems: [
-      { sectionName: 'Savings', itemName: 'Emergency', amount: 7000, inSavingsSection: true },
-      { sectionName: 'Misc', itemName: 'Transfer', amount: 250, inSavingsSection: false }] }))
-    await buttonByText('Moved to and from savings').trigger('click')
-    const region = wrapper.find('#report-moved')
-    expect(region.findAll('.v-chip').map(c => c.text())).toEqual(['Not under Savings'])
-    const content = clean(region.text())
-    expect(content.indexOf('Not under Savings')).toBeGreaterThan(content.indexOf('Misc / Transfer'))
-    expect(content).not.toContain('If this was a purchase')
-    expect(content).not.toContain('Outside your Savings section')
+    expect(wrapper.find('#report-income').text()).not.toContain('From savings')
   })
 })
 
@@ -436,6 +403,7 @@ describe('To fix', () => {
       return
     }
     expect(wrapper.findAll('.v-alert')).toHaveLength(1)
+    // these reports have no net worth card, so the box is first
     expect(titles()[0]).toBe('To fix')
     const content = clean(fixBox().text())
     const lines = [[hasMissing, NOT_COUNTED], [hasNeeds, TO_LINK], [hasTransfers, TRANSFER]]
@@ -456,7 +424,8 @@ describe('To fix', () => {
     expect(content).toContain(NOT_COUNTED)
     expect(content).toContain('1 without a category')
     expect(content).toContain('2 other')
-    expect(titles()).toEqual(['To fix', 'Did we get ahead?', 'Savings accounts', 'Where did it all go?',
+    // "To fix" moved below "Net worth" (spec 2026-12-31)
+    expect(titles()).toEqual(['Net worth', 'To fix', 'Savings by goal', 'Income and living costs',
       'Where was the plan wrong?'])
   })
 
@@ -607,15 +576,17 @@ describe('To fix', () => {
   })
 })
 
-describe('Where did it all go?', () => {
-  const rows = () => card('Where did it all go?').findAll('button.section-row')
+describe('Income and living costs: the living sections', () => {
+  const rows = () => card('Income and living costs').findAll('button.section-row')
+  // the block holding the section rows and their items, without the calculation and "Income by source"
+  const living = () => clean(rows()[0].element.parentElement.parentElement.textContent)
 
   it('AC-21: living sections in order with amount and share; no income or savings row', async () => {
     await show(fixtureE())
     expect(rows().map(r => [r.find('.name').text(), r.find('.amount').text(), clean(r.find('.share').text())]))
       .toEqual([['Food', '$86,000.00', '97.7% of living costs'], ['Vacation', '$2,000.00', '2.3% of living costs']])
     expect(rows().map(r => r.find('.share .d-sr-only').text())).toEqual(['of living costs', 'of living costs'])
-    const content = cardText('Where did it all go?')
+    const content = living()
     expect(content).not.toContain('Savings')
     expect(content).not.toContain('Income')
     expect(content).not.toContain('$100,000.00')
@@ -656,10 +627,13 @@ describe('Where did it all go?', () => {
     expect(row.find('.v-progress-linear').attributes('aria-valuenow')).toBe('0')
   })
 
-  it('AC-24: without living sections the card is hidden', async () => {
-    await show(fixtureE({ livingSections: [] }))
-    expect(card('Where did it all go?')).toBeUndefined()
-    expect(titles()).not.toContain('Where did it all go?')
+  it('AC-24: without living sections the divider and rows are hidden, and the calculation stays', async () => {
+    await show(fixtureE())
+    expect(card('Income and living costs').find('.v-divider').exists()).toBe(true)
+    await reshow(fixtureE({ livingSections: [] }))
+    expect(rows()).toHaveLength(0)
+    expect(card('Income and living costs').find('.v-divider').exists()).toBe(false)
+    expect(card('Income and living costs').find('.calculation').exists()).toBe(true)
   })
 
   it('AC-79: bars are scaled to the largest section', async () => {
@@ -789,7 +763,10 @@ describe('Removed text', () => {
     'without a transaction', 'so total saved may be up to', 'may be money taken', 'of living costs was paid',
     'Share of living costs', 'The current month is included', 'Without money moved', 'Income does not include',
     'in no total', 'needs an account link', 'Plans that were', 'covers ', 'Outside your Savings section',
-    'Looks like a transfer']
+    'Looks like a transfer',
+    // spec 2026-12-31, part 2
+    'Did we get ahead', 'Where did it all go', 'Moved to and from savings', 'Put in', 'Taken out',
+    'Spent from savings', 'Not under Savings']
 
   it('AC-72: fixture E with every part open has none of the removed texts', async () => {
     await show(fixtureE())
@@ -808,9 +785,9 @@ describe('Removed text', () => {
     await show(data)
     await openEverything()
     const labels = ['To fix', 'View', 'Hide', 'Show fewer', 'Already entered in Savings? Delete that entry before linking.',
-      'Did we get ahead?', 'Income', 'minus', '-', 'equals', '=', 'Living costs', 'To link', 'Saved from income',
-      'Income by source', 'Moved to and from savings', 'Put in', 'Taken out', 'Spent from savings', 'No fund',
-      'Not under Savings', 'Savings accounts', 'Jan 1', 'Today', 'Change', 'Emergency fund', 'Where did it all go?',
+      'Income and living costs', 'Income', 'minus', '-', 'equals', '=', 'Living costs', 'To link', 'Saved from income',
+      'Income by source', 'Savings by goal', 'Savings accounts', 'Jan 1', 'Today', 'Change', 'Emergency fund',
+      'Net worth', 'Add values',
       'of living costs', 'Where was the plan wrong?', 'Planned too low', 'Planned too high',
       'No budget item', 'Wrong month', 'Only linked to a fund', 'Not linked', 'Linked as a deposit']
     const names = ['Salary', 'Food', 'Groceries', 'Vacation', 'Trip', 'Savings', 'Emergency', 'Misc', 'Transfer',
@@ -841,24 +818,26 @@ describe('Removed text', () => {
 describe('Page states', () => {
   it('blocks come in the specified order, each titled with an h2', async () => {
     await show(fixtureE())
-    expect(titles()).toEqual(['To fix', 'Did we get ahead?', 'Savings accounts', 'Where did it all go?',
+    expect(titles()).toEqual(['Net worth', 'To fix', 'Savings by goal', 'Income and living costs',
       'Where was the plan wrong?'])
   })
 
-  it('AC-40: no budgets: "To fix", savings with the fund without months, then the message', async () => {
-    await show(baseReport({ year: 2019, hasBudgets: false, savingsBalance: balance({ endDate: '2019-12-31' }),
+  // AC-40 of the report spec, replaced by AC-39 of spec 2026-12-31
+  it('AC-39: no budgets: net worth, "To fix", the fund without months, then the message', async () => {
+    await show(baseReport({ year: 2019, hasBudgets: false, netWorth: netWorth({ endDate: '2019-12-31' }),
       emergencyFund: fund({ monthsCovered: null, averageMonthlyLivingCosts: null, monthsAveraged: 0 }),
       missing: { count: 1, moneyOut: 80, moneyIn: 0, noCategoryCount: 1, transactions: [] } }))
-    expect(titles()).toEqual(['To fix', 'Savings accounts'])
-    const savings = cardText('Savings accounts')
-    expect(savings).toContain('Jan 1$40,000.00')
-    expect(savings).toContain('$22,000.00 of $30,000.00')
-    expect(savings).toContain('73%')
-    expect(savings).not.toContain('months')
+    expect(titles()).toEqual(['Net worth', 'To fix', 'Savings by goal'])
+    expect(cardText('Net worth')).toContain('Jan 1$40,000.00')
+    const emergency = cardText('Savings by goal')
+    expect(emergency).toContain('$22,000.00 of $30,000.00')
+    expect(emergency).toContain('73%')
+    expect(emergency).not.toContain('months')
     expect(text()).not.toContain('Saved from income')
     const all = text()
-    expect(all.indexOf('not counted')).toBeLessThan(all.indexOf('Savings accounts'))
-    expect(all.indexOf('Savings accounts')).toBeLessThan(all.indexOf('No budgets created for 2019 yet.'))
+    expect(all.indexOf('Net worth')).toBeLessThan(all.indexOf('not counted'))
+    expect(all.indexOf('not counted')).toBeLessThan(all.indexOf('Emergency fund'))
+    expect(all.indexOf('Emergency fund')).toBeLessThan(all.indexOf('No budgets created for 2019 yet.'))
     expect(all.endsWith('No budgets created for 2019 yet.')).toBe(true)
   })
 
@@ -868,10 +847,11 @@ describe('Page states', () => {
     expect(text()).toBe('No budgets created for 2090 yet.')
   })
 
-  it('AC-57: a future year with budgets has no savings card', async () => {
-    await show(fixtureE({ year: 2090, savingsBalance: null, emergencyFund: null }))
+  it('AC-19 / AC-57: a future year with budgets has no net worth card', async () => {
+    await show(fixtureE({ year: 2090, netWorth: null, emergencyFund: null }))
+    expect(card('Net worth')).toBeUndefined()
     expect(card('Savings accounts')).toBeUndefined()
-    expect(card('Emergency fund')).toBeUndefined()
+    expect(card('Savings by goal')).toBeUndefined()
   })
 
   it('AC-43: every button is named, controls one element and no id is used twice', async () => {
@@ -881,8 +861,8 @@ describe('Page states', () => {
     const allIds = [...document.body.querySelectorAll('[id]')].map(e => e.id)
     expect(new Set(allIds).size).toBe(allIds.length)
     const expandable = wrapper.findAll('[aria-expanded]')
-    // 3 in "To fix", 2 disclosures, 2 sections, 1 plan list with more than 5 rows
-    expect(expandable).toHaveLength(8)
+    // 3 in "To fix", 1 disclosure, 2 sections, 1 plan list with more than 5 rows
+    expect(expandable).toHaveLength(7)
     for (const button of expandable) {
       expect(button.element.tagName).toBe('BUTTON')
       expect(button.attributes('aria-expanded')).toBe('true')
@@ -893,7 +873,6 @@ describe('Page states', () => {
       'Hide transactions to link to a savings account',
       'Hide possible transfers from savings',
       'Income by source',
-      'Moved to and from savings',
       expect.stringContaining('Food'),
       expect.stringContaining('Vacation'),
       'Show fewer items planned too low'])
@@ -918,6 +897,7 @@ describe('Page states', () => {
 
     expect(budgetApi.getYearReport).toHaveBeenCalledTimes(2)
     expect(text()).not.toContain('Unable to load')
+    // Net worth, To fix, Savings by goal, Income and living costs, Where was the plan wrong?
     expect(wrapper.findAll('h2')).toHaveLength(5)
   })
 
@@ -931,7 +911,7 @@ describe('Page states', () => {
 
     expect(budgetApi.getYearReport).toHaveBeenLastCalledWith(2023)
     const expanded = wrapper.findAll('[aria-expanded]')
-    expect(expanded).toHaveLength(8)
+    expect(expanded).toHaveLength(7)
     expect(expanded.every(b => b.attributes('aria-expanded') === 'false')).toBe(true)
     expect(wrapper.findAll('#report-tooLow .miss-head')).toHaveLength(5)
   })

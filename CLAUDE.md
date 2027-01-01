@@ -152,7 +152,7 @@ If a legitimate command is blocked, extend the allowlist there. Run
 
 Changelogs live in `backend/src/main/resources/db/changelog/`. Always add new YAML files and include them in `db.changelog-master.yaml`. Never reuse a changeSet `id`.
 
-Current migrations: 001–023 (tables through `spring_session`). The `spring_session` and `spring_session_attributes`
+Current migrations: 001–024 (tables through `net_worth_value`). The `spring_session` and `spring_session_attributes`
 tables belong to Spring Session: there is no entity or repository for them.
 
 ---
@@ -171,13 +171,20 @@ tables belong to Spring Session: there is no entity or repository for them.
   - `linkedSavingsAccountEventId/Id/Name/EventType` (account layer)
   - `linkedSavingsFundEventId/Id/Name/EventType` (fund layer)
 
+### Net Worth
+- **NetWorthItem**: name, owed (the household owns it or owes it). **NetWorthValue**: item, date, amount of 0 or more
+- A value counts until the next one; nothing is estimated in between. What is owed is entered as a positive amount
+- **January 1 is stored as December 31 of the year before**, so one year's end is the next year's start. The date is
+  validated as sent, then moved
+
 ### Two-Layer Savings Model
 
 **Layer 1 — SavingsAccount** (physical bank accounts)
 - Tracks real account balances with DEPOSIT/WITHDRAWAL events
 - `SavingsAccountEvent` has a `@ManyToOne Transaction` FK (`transaction_id`, nullable, ON DELETE SET NULL)
 - `isExternal` (401k, IRA, 529): off by default. An External account keeps its balance, history and links but is left
-  out of the pool. It has no effect on the Year Report
+  out of the pool. The Year Report leaves its balance out of net worth and savings by goal for every year, because the
+  setting has no history; its full value is entered in the net worth list. Deposits to it still count as saved
 
 **Layer 2 — SavingsFund** (goal/envelope buckets)
 - Allocated from the pool. Five goal types: TARGET, TARGET_WITH_DEADLINE, SPEND_DOWN, SPEND_AS_YOU_GO, NO_GOAL
@@ -274,8 +281,20 @@ refuses the whole batch; links made before the account was switched to External 
 Income items named "From ... savings" or "From ... fund" without an account withdrawal link are listed as possible
 transfers. This is a warning only and never changes a total.
 
+Net worth comes first on the page: counted accounts (active and not External) plus what is owned minus what is owed, on
+January 1 and on the end date (`NetWorthReportService`). The savings row of net worth is the one savings balance figure,
+also for savings by goal.
+
+**Savings by goal** covers every fund but Unassigned, also deleted ones. Events count on their real date (only entered
+net worth values move to December 31). Each row is Jan 1 + set aside - used - released = left, where set aside is
+`DEPOSIT_ALLOCATED` + `REALLOCATION_IN` - `REALLOCATION_OUT`, used is `WITHDRAWAL` + `PAYOUT`, released is
+`CLOSE_RELEASE`, and left is worked back from the current balance. "Not in a fund" is the savings row minus the goals.
+
+An expense linked as an account deposit, outside the Savings section, on an item with living costs above zero for the
+year is listed under "To fix" as a purchase linked as a savings deposit. It is only a warning.
+
 The page shows total saved as "Saved from income" and keeps text to numbers, labels and things to act on. The API still
-returns fields the page does not show, such as `leftOver` and `assumedOpenings`.
+returns fields the page does not show: `leftOver`, `movedIn` and `takenOut`, which total saved is checked against.
 
 - **Two ways to reach total saved**, always equal: left over + moved in - taken back out, and
   income - living costs - needs an account link.
@@ -357,6 +376,15 @@ Clicking the `mdi-open-in-new` icon on a savings event row navigates to `/transa
 |--------|----------|-------|
 | GET | `/api/budgets/{year}/item-insight` | Per-item year insight; params `section`, `item` (matched case-insensitively) |
 | GET | `/api/budgets/{year}/report` | Year report; 400 for a year outside 1900 to 2200 |
+
+### Net Worth
+| Method | Endpoint | Notes |
+|--------|----------|-------|
+| GET | `/api/net-worth` | `{ today, items, suggestions }`; suggestions are External accounts no item is named after |
+| POST | `/api/net-worth/items` | `{ name, owed }` |
+| PUT | `/api/net-worth/items/{id}` | `{ name, owed }` |
+| DELETE | `/api/net-worth/items/{id}` | Deletes its values too |
+| PUT | `/api/net-worth/values` | `{ values: [{ itemId, date, amount }] }`, all or nothing; `amount: null` deletes |
 
 ### Transactions
 | Method | Endpoint | Notes |

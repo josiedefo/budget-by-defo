@@ -23,7 +23,7 @@ class YearReportPossibleTransferApiTest extends YearReportTestSupport {
 
     /** Every figure the report calculates; a warning must not move any of them. */
     private static final String[] TOTALS = {"earnedIncome", "livingCosts", "leftOver", "movedIn", "takenOut",
-            "totalSaved", "needsLink.amount", "paidFromSavings.amount"};
+            "totalSaved", "needsLink.amount"};
 
     private static List<String> values(JsonNode report, String field) {
         List<String> values = new ArrayList<>();

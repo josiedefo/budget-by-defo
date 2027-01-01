@@ -35,14 +35,14 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
         money(r, "movedIn", "7000");
         money(r, "takenOut", "0");
         money(r, "savingsRate", "0.1000");
-        money(r, "savingsBalance.start", "40000");
-        money(r, "savingsBalance.end", "45300");
-        money(r, "savingsBalance.change", "5300");
-        assertThat(at(r, "savingsBalance.endDate").asString()).isEqualTo("2024-12-31");
-        assertThat(at(r, "takenOutItems").size()).isZero();
-        money(r, "paidFromSavings.amount", "2000");
-        assertThat(at(r, "paidFromSavings.funds").size()).isEqualTo(1);
-        isNull(r, "paidFromSavings.funds.0.name");
+        money(r, "netWorth.savings.start", "40000");
+        money(r, "netWorth.savings.end", "45300");
+        money(r, "netWorth.savings.change", "5300");
+        assertThat(at(r, "netWorth.endDate").asString()).isEqualTo("2024-12-31");
+        // part 2 removed these fields
+        for (String removed : new String[] {"movedInItems", "takenOutItems", "paidFromSavings"}) {
+            assertThat(r.has(removed)).as(removed).isFalse();
+        }
         assertThat(at(r, "needsLink.transactions").size()).isEqualTo(1);
         assertThat(at(r, "needsLink.transactions.0.itemName").asString()).isEqualTo("Roth IRA");
         assertThat(at(r, "needsLink.transactions.0.reason").asString()).isEqualTo("NO_LINK");
@@ -52,8 +52,8 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
     void ac20_fixtureE_whyItDiffers() throws Exception {
         fixtureE();
         JsonNode r = report(2024);
-        money(r, "savingsBalance.linkedChange", "5000");
-        money(r, "savingsBalance.otherChange", "300");
+        // +5,000 linked and +300 other; the report no longer splits the change
+        money(r, "netWorth.savings.change", "5300");
         money(r, "leftOver", "3000");
     }
 
@@ -143,29 +143,21 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
         money(r, "takenOut", "2000");
         money(r, "needsLink.amount", "0");
         money(r, "savingsRate", "0.1220");
-        money(r, "savingsBalance.start", "40000");
-        money(r, "savingsBalance.end", "47000");
-        money(r, "savingsBalance.change", "7000");
-        money(r, "savingsBalance.linkedChange", "7000");
-        money(r, "savingsBalance.otherChange", "0");
+        money(r, "netWorth.savings.start", "40000");
+        money(r, "netWorth.savings.end", "47000");
+        money(r, "netWorth.savings.change", "7000");
         isNull(r, "emergencyFund");
-        money(r, "paidFromSavings.amount", "1800");
-        assertThat(at(r, "paidFromSavings.funds").size()).isEqualTo(1);
-        assertThat(at(r, "paidFromSavings.funds.0.name").asString()).isEqualTo("Vacation");
-        money(r, "paidFromSavings.funds.0.amount", "1800");
         assertThat(row(at(r, "incomeSections.0.items"), "name", "From savings")).isNull();
-        assertThat(at(r, "movedInItems.0.inSavingsSection").asBoolean()).isTrue();
-        assertThat(at(r, "takenOutItems.0.itemName").asString()).isEqualTo("From savings");
+        money(r, "purchasesAsDeposits.amount", "0");
     }
 
     @Test
-    void ac17_refundLowersLivingCostsButNotPaidFromSavings() throws Exception {
+    void ac17_refundLowersLivingCosts() throws Exception {
         fixtureV();
         income("2023-01-09", "Vacation/Flights", "300.00");
         JsonNode r = report(2023);
         money(r, "livingCosts", "87500");
         money(r, "totalSaved", "12500");
-        money(r, "paidFromSavings.amount", "1800");
     }
 
     @Test
@@ -189,34 +181,36 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(nullValues = "-", value = {
-        // label, type, section/item, account link, fund link, movedIn, takenOut, needsLink, living, earned, paid, possible
-        "row1 expense account deposit,           EXPENSE, Misc/X,    DEPOSIT,    -,                 100, 0,   0,   0,    0,   0,   0",
-        "row2 expense account withdrawal,        EXPENSE, Misc/X,    WITHDRAWAL, -,                 0,   0,   0,   100,  0,   100, 0",
-        "row3 expense fund withdrawal,           EXPENSE, Misc/X,    -,          WITHDRAWAL,        0,   0,   0,   100,  0,   100, 0",
-        "row4 expense fund deposit,              EXPENSE, Misc/X,    -,          DEPOSIT_ALLOCATED, 0,   0,   100, 0,    0,   0,   0",
-        "row5 expense no link in Savings,        EXPENSE, Savings/X, -,          -,                 0,   0,   100, 0,    0,   0,   0",
-        "row6 expense no link elsewhere,         EXPENSE, Misc/X,    -,          -,                 0,   0,   0,   100,  0,   0,   0",
-        "row7 income account withdrawal,         INCOME,  Income/X,  WITHDRAWAL, -,                 0,   100, 0,   0,    0,   0,   0",
-        "row8 income account deposit,            INCOME,  Income/X,  DEPOSIT,    -,                 0,   0,   0,   0,    100, 0,   0",
-        "row9 income no link in Savings,         INCOME,  Savings/X, -,          -,                 0,   100, 0,   0,    0,   0,   0",
-        "row10 income fund withdrawal in income, INCOME,  Income/X,  -,          WITHDRAWAL,        0,   0,   0,   0,    100, 0,   100",
-        "row11 income elsewhere lowers costs,    INCOME,  Misc/X,    -,          -,                 0,   0,   0,   -100, 0,   0,   0",
-        "account link wins deposit over fund W,  EXPENSE, Misc/X,    DEPOSIT,    WITHDRAWAL,        100, 0,   0,   0,    0,   0,   0",
-        "account link wins deposit over fund D,  EXPENSE, Misc/X,    DEPOSIT,    DEPOSIT_ALLOCATED, 100, 0,   0,   0,    0,   0,   0",
-        "account link wins withdrawal over fundD,EXPENSE, Savings/X, WITHDRAWAL, DEPOSIT_ALLOCATED, 0,   0,   0,   100,  0,   100, 0",
-        "account deposit beats row10,            INCOME,  Income/X,  DEPOSIT,    WITHDRAWAL,        0,   0,   0,   0,    100, 0,   0",
-        "account withdrawal beats row10,         INCOME,  Income/X,  WITHDRAWAL, WITHDRAWAL,        0,   100, 0,   0,    0,   0,   0",
-        "row8 in Savings section stays ordinary, INCOME,  Savings/X, DEPOSIT,    -,                 0,   0,   0,   -100, 0,   0,   0",
-        "row9 beats fund withdrawal,             INCOME,  Savings/X, -,          WITHDRAWAL,        0,   100, 0,   0,    0,   0,   0",
-        "row9 ignores fund deposit,              INCOME,  Savings/X, -,          DEPOSIT_ALLOCATED, 0,   100, 0,   0,    0,   0,   0",
-        "row11 fund withdrawal outside income,   INCOME,  Misc/X,    -,          WITHDRAWAL,        0,   0,   0,   -100, 0,   0,   0",
-        "row11 fund deposit in income,           INCOME,  Income/X,  -,          DEPOSIT_ALLOCATED, 0,   0,   0,   0,    100, 0,   0",
-        "row5 Savings name ignores case,         EXPENSE, SAVINGS/X, -,          -,                 0,   0,   100, 0,    0,   0,   0",
-        "row6 Extra Savings is not the section,  EXPENSE, Extra Savings/X, -,    -,                 0,   0,   0,   100,  0,   0,   0",
+        // label, type, section/item, account link, fund link, movedIn, takenOut, needsLink, living, earned, possible
+        "row1 expense account deposit,           EXPENSE, Misc/X,    DEPOSIT,    -,                 100, 0,   0,   0,    0,   0",
+        "row2 expense account withdrawal,        EXPENSE, Misc/X,    WITHDRAWAL, -,                 0,   0,   0,   100,  0,   0",
+        "row3 expense fund withdrawal,           EXPENSE, Misc/X,    -,          WITHDRAWAL,        0,   0,   0,   100,  0,   0",
+        "row4 expense fund deposit,              EXPENSE, Misc/X,    -,          DEPOSIT_ALLOCATED, 0,   0,   100, 0,    0,   0",
+        "row5 expense no link in Savings,        EXPENSE, Savings/X, -,          -,                 0,   0,   100, 0,    0,   0",
+        "row6 expense no link elsewhere,         EXPENSE, Misc/X,    -,          -,                 0,   0,   0,   100,  0,   0",
+        "row7 income account withdrawal,         INCOME,  Income/X,  WITHDRAWAL, -,                 0,   100, 0,   0,    0,   0",
+        "row8 income account deposit,            INCOME,  Income/X,  DEPOSIT,    -,                 0,   0,   0,   0,    100, 0",
+        "row9 income no link in Savings,         INCOME,  Savings/X, -,          -,                 0,   100, 0,   0,    0,   0",
+        "row10 income fund withdrawal in income, INCOME,  Income/X,  -,          WITHDRAWAL,        0,   0,   0,   0,    100, 100",
+        "row11 income elsewhere lowers costs,    INCOME,  Misc/X,    -,          -,                 0,   0,   0,   -100, 0,   0",
+        "account link wins deposit over fund W,  EXPENSE, Misc/X,    DEPOSIT,    WITHDRAWAL,        100, 0,   0,   0,    0,   0",
+        "account link wins deposit over fund D,  EXPENSE, Misc/X,    DEPOSIT,    DEPOSIT_ALLOCATED, 100, 0,   0,   0,    0,   0",
+        "account link wins withdrawal over fundD,EXPENSE, Savings/X, WITHDRAWAL, DEPOSIT_ALLOCATED, 0,   0,   0,   100,  0,   0",
+        "account deposit beats row10,            INCOME,  Income/X,  DEPOSIT,    WITHDRAWAL,        0,   0,   0,   0,    100, 0",
+        "account withdrawal beats row10,         INCOME,  Income/X,  WITHDRAWAL, WITHDRAWAL,        0,   100, 0,   0,    0,   0",
+        "row8 in Savings section stays ordinary, INCOME,  Savings/X, DEPOSIT,    -,                 0,   0,   0,   -100, 0,   0",
+        "row9 beats fund withdrawal,             INCOME,  Savings/X, -,          WITHDRAWAL,        0,   100, 0,   0,    0,   0",
+        "row9 ignores fund deposit,              INCOME,  Savings/X, -,          DEPOSIT_ALLOCATED, 0,   100, 0,   0,    0,   0",
+        "row11 fund withdrawal outside income,   INCOME,  Misc/X,    -,          WITHDRAWAL,        0,   0,   0,   -100, 0,   0",
+        "row11 fund deposit in income,           INCOME,  Income/X,  -,          DEPOSIT_ALLOCATED, 0,   0,   0,   0,    100, 0",
+        "row5 Savings name ignores case,         EXPENSE, SAVINGS/X, -,          -,                 0,   0,   100, 0,    0,   0",
+        "row6 Extra Savings is not the section,  EXPENSE, Extra Savings/X, -,    -,                 0,   0,   0,   100,  0,   0",
+        "row2 in Savings is a living cost,       EXPENSE, Savings/X, WITHDRAWAL, -,                 0,   0,   0,   100,  0,   0",
+        "row3 in Savings is a living cost,       EXPENSE, Savings/X, -,          WITHDRAWAL,        0,   0,   0,   100,  0,   0",
     })
     void treatmentTable(String label, String type, String path, String accountLink, String fundLink,
                         String movedIn, String takenOut, String needsLink, String living, String earned,
-                        String paid, String possible) throws Exception {
+                        String possible) throws Exception {
         long account = account("A", "10000.00", "2023-12-31");
         long fund = fund("F", null);
         fundDeposit(fund, "1000.00", "2023-12-31");
@@ -235,7 +229,6 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
         money(r, "needsLink.amount", needsLink);
         money(r, "livingCosts", living);
         money(r, "earnedIncome", earned);
-        money(r, "paidFromSavings.amount", paid);
         money(r, "possibleTransfers.amount", possible);
         money(r, "missing.count", "0");
         assertThat(dec(r, "leftOver")).isEqualByComparingTo(
@@ -316,7 +309,7 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
     }
 
     @Test
-    void ac14_bothWithdrawalLinksCountOnceUnderTheFund() throws Exception {
+    void ac14_bothWithdrawalLinksCountOnce() throws Exception {
         long account = account("A", "10000.00", "2023-12-31");
         long fund = fund("Vacation", null);
         fundDeposit(fund, "1000.00", "2023-12-31");
@@ -327,15 +320,12 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
         JsonNode r = report(2024);
 
         money(r, "livingCosts", "600");
-        money(r, "paidFromSavings.amount", "600");
-        assertThat(at(r, "paidFromSavings.funds").size()).isEqualTo(1);
-        assertThat(at(r, "paidFromSavings.funds.0.name").asString()).isEqualTo("Vacation");
-        money(r, "paidFromSavings.funds.0.amount", "600");
+        money(row(r.get("livingSections"), "name", "Vacation"), "amount", "600");
         money(r, "takenOut", "0");
     }
 
     @Test
-    void ac15_accountDepositWithFundWithdrawalIsMovedInNotPaidFromSavings() throws Exception {
+    void ac15_accountDepositWithFundWithdrawalIsMovedInNotALivingCost() throws Exception {
         long account = account("A", "10000.00", "2023-12-31");
         long fund = fund("F", null);
         fundDeposit(fund, "1000.00", "2023-12-31");
@@ -346,8 +336,8 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
         JsonNode r = report(2024);
 
         money(r, "movedIn", "300");
-        money(r, "paidFromSavings.amount", "0");
-        assertThat(at(r, "paidFromSavings.funds").size()).isZero();
+        money(r, "livingCosts", "0");
+        assertThat(at(r, "livingSections").size()).isZero();
     }
 
     @Test
@@ -387,26 +377,26 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
         money(r, "needsLink.amount", "0");
         money(r, "livingCosts", "0");
         money(r, "totalSaved", "0");
-        assertThat(at(r, "movedInItems").size()).isZero();
+        money(r, "purchasesAsDeposits.amount", "0");
+        assertThat(at(r, "purchasesAsDeposits.transactions").size()).isZero();
     }
 
     @Test
-    void ac19_movedInOutsideSavingsSectionIsFlagged() throws Exception {
+    void ac65_movedInOnAnItemWithoutLivingCostsIsNotAPurchase() throws Exception {
         long account = account("A", "10000.00", "2023-12-31");
         long id = expense("2024-01-05", "Misc/Transfer", "250.00");
         linkAccount(id, account, "DEPOSIT");
 
         JsonNode r = report(2024);
 
-        assertThat(at(r, "movedInItems.0.sectionName").asString()).isEqualTo("Misc");
-        assertThat(at(r, "movedInItems.0.itemName").asString()).isEqualTo("Transfer");
-        money(r, "movedInItems.0.amount", "250");
-        assertThat(at(r, "movedInItems.0.inSavingsSection").asBoolean()).isFalse();
+        money(r, "movedIn", "250");
+        money(r, "purchasesAsDeposits.amount", "0");
+        assertThat(at(r, "purchasesAsDeposits.transactions").size()).isZero();
         assertThat(row(r.get("livingSections"), "name", "Misc")).isNull();
     }
 
     @Test
-    void paidFromSavings_fundsAreLargestFirstAndUnknownLast() throws Exception {
+    void withdrawalsFromSavingsAreLivingCosts() throws Exception {
         long account = account("A", "10000.00", "2023-12-31");
         long small = fund("Small", null);
         long big = fund("Big", null);
@@ -418,11 +408,11 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
 
         JsonNode r = report(2024);
 
-        money(r, "paidFromSavings.amount", "1200");
-        assertThat(at(r, "paidFromSavings.funds.0.name").asString()).isEqualTo("Big");
-        assertThat(at(r, "paidFromSavings.funds.1.name").asString()).isEqualTo("Small");
-        isNull(r, "paidFromSavings.funds.2.name");
-        money(r, "paidFromSavings.funds.2.amount", "900");
+        money(r, "livingCosts", "1200");
+        money(r, "totalSaved", "-1200");
+        money(r, "movedIn", "0");
+        money(r, "takenOut", "0");
+        money(r, "needsLink.amount", "0");
     }
 
     @Test
@@ -432,15 +422,16 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
                 "{\"amount\":7500.00}");
         JsonNode edited = report(2024);
         money(edited, "movedIn", "7500");
-        money(edited, "savingsBalance.end", "45800");
-        money(edited, "savingsBalance.linkedChange", "5500");
+        money(edited, "netWorth.savings.end", "45800");
+        // 5,500 linked and 300 other
+        money(edited, "netWorth.savings.change", "5800");
 
         call(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/transactions/" + e.transfer()),
                 null);
         JsonNode deleted = report(2024);
         money(deleted, "movedIn", "0");
-        money(deleted, "savingsBalance.end", "38300");
-        money(deleted, "savingsBalance.start", "40000");
+        money(deleted, "netWorth.savings.end", "38300");
+        money(deleted, "netWorth.savings.start", "40000");
     }
 
     // ---- where it went ----
@@ -560,8 +551,8 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
 
         assertThat(r.get("hasBudgets").asBoolean()).isFalse();
         money(r, "missing.count", "1");
-        money(r, "savingsBalance.start", "1000");
-        money(r, "savingsBalance.end", "1000");
+        money(r, "netWorth.savings.start", "1000");
+        money(r, "netWorth.savings.end", "1000");
         money(r, "emergencyFund.balance", "400");
         isNull(r, "emergencyFund.monthsCovered");
         isNull(r, "emergencyFund.averageMonthlyLivingCosts");
@@ -575,11 +566,12 @@ class YearReportSavingsApiTest extends YearReportTestSupport {
         money(r, "totalSaved", "0");
         money(r, "earnedIncome", "0");
         isNull(r, "savingsRate");
-        isNull(r, "savingsBalance");
+        isNull(r, "netWorth");
         isNull(r, "emergencyFund");
-        for (String list : new String[] {"movedInItems", "takenOutItems", "incomeSections", "livingSections",
+        isNull(r, "savingsGoals");
+        for (String list : new String[] {"incomeSections", "livingSections",
                 "plansTooLow", "plansTooHigh", "missing.transactions", "needsLink.transactions",
-                "possibleTransfers.transactions", "paidFromSavings.funds"}) {
+                "possibleTransfers.transactions", "purchasesAsDeposits.transactions"}) {
             assertThat(at(r, list).size()).as(list).isZero();
         }
     }

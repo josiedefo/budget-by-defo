@@ -44,6 +44,15 @@ export const budgetApi = {
   }
 }
 
+export const netWorthApi = {
+  getAll() { return api.get('/net-worth') },
+  addItem(data) { return api.post('/net-worth/items', data) },
+  updateItem(id, data) { return api.put(`/net-worth/items/${id}`, data) },
+  deleteItem(id) { return api.delete(`/net-worth/items/${id}`) },
+  // data: { values: [{ itemId, date, amount }] }; a null amount deletes the value on that date
+  saveValues(data) { return api.put('/net-worth/values', data) }
+}
+
 export const sectionApi = {
   create(budgetId, name, isIncome = false) {
     return api.post('/sections', { budgetId, name, isIncome })

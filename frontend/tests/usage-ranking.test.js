@@ -66,7 +66,12 @@ const SPEC_LABELS = {
   FUND_ITEM_BULK_LINKED: "Linked a budget item's transactions to a savings fund at once",
   FUND_SELECTION_BULK_LINKED: 'Linked selected transactions to a savings fund at once',
   FUND_UNLINKED: 'Unlinked a transaction from a savings fund',
-  FUND_ENTRY_DELETED: 'Deleted a savings fund entry'
+  FUND_ENTRY_DELETED: 'Deleted a savings fund entry',
+  // spec 2026-12-31-net-worth-and-savings-by-goal
+  NET_WORTH_ITEM_ADDED: 'Added a net worth item',
+  NET_WORTH_ITEM_EDITED: 'Edited a net worth item',
+  NET_WORTH_ITEM_DELETED: 'Deleted a net worth item',
+  NET_WORTH_VALUES_SAVED: 'Saved net worth values'
 }
 
 const PREFIX = '/aws/apprunner/budget-by-defo-service/'

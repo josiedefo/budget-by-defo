@@ -135,7 +135,7 @@ describe('Yearly view switch', () => {
     await click(switchButton('Report'))
     expect(address()).toBe('/budget/2024?view=report')
     expect(urls()).toContain('/budgets/2024/report')
-    expect(bodyText()).toContain('Did we get ahead?')
+    expect(bodyText()).toContain('Income and living costs')
     expect(bodyText()).not.toContain('Monthly Breakdown')
 
     requests = []
@@ -151,7 +151,7 @@ describe('Yearly view switch', () => {
 
   it('AC-38: a reload of ?view=report keeps the report and does not fetch the summary', async () => {
     await open('/budget/2024?view=report')
-    expect(bodyText()).toContain('Did we get ahead?')
+    expect(bodyText()).toContain('Income and living costs')
     expect(switchButton('Report').classList).toContain('v-btn--active')
     expect(urls()).toContain('/budgets/2024/report')
     expect(urls()).not.toContain('/budgets/2024')
@@ -177,7 +177,7 @@ describe('Yearly view switch', () => {
     await open('/budget/2024?view=report')
     await click(switchButton('Report'))
     expect(address()).toBe('/budget/2024?view=report')
-    expect(bodyText()).toContain('Did we get ahead?')
+    expect(bodyText()).toContain('Income and living costs')
   })
 
   it('AC-23: an item opens its Insights page and Back returns to the report', async () => {
@@ -192,7 +192,7 @@ describe('Yearly view switch', () => {
     await back()
 
     expect(address()).toBe('/budget/2024?view=report')
-    expect(bodyText()).toContain('Did we get ahead?')
+    expect(bodyText()).toContain('Income and living costs')
   })
 
   it('AC-5: a listed transaction is a real link that opens it on the Transactions page', async () => {
@@ -235,6 +235,22 @@ describe('Yearly view switch', () => {
     expect(requests.filter(r => r.url === '/transactions').at(-1).params.transactionId).toBe(77)
   })
 
+  // spec 2026-12-31, AC-55
+  it('AC-55: "History" of a goal opens that fund on the Savings tab', async () => {
+    reportExtra = { savingsGoals: { notInFund: null, goals: [{ fundId: 3, name: 'Extra', closed: false,
+      deleted: false, start: 5000, deposits: 0, movedIn: 0, movedOut: 3000, setAside: -3000, used: 0, released: 0,
+      left: 2000 }] } }
+    await open('/budget/2024?view=report')
+    const goal = [...document.body.querySelectorAll('button.disclosure')].find(b => b.textContent.trim() === 'Extra')
+    await click(goal)
+    requests = []
+
+    await click(document.body.querySelector('[aria-label="History of Extra"]'))
+
+    expect(router.currentRoute.value.name).toBe('savings')
+    expect(urls()).toContain('/savings/events/fund/3')
+  })
+
   it('AC-41: an unreachable server shows the error with "Try again"', async () => {
     reportDown = true
     await open('/budget/2024?view=report')
@@ -242,7 +258,7 @@ describe('Yearly view switch', () => {
     expect(bodyText()).not.toContain('Please try again')
     reportDown = false
     await click([...document.body.querySelectorAll('button')].find(b => b.textContent.trim() === 'Try again'))
-    expect(bodyText()).toContain('Did we get ahead?')
+    expect(bodyText()).toContain('Income and living costs')
   })
 })
 

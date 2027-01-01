@@ -270,6 +270,14 @@ class UsageRecordingApiTest {
         check.run("DELETE /api/savings/funds/{id}", "/api/savings/funds/" + fund2, null);
         check.run("DELETE /api/savings/accounts/{id}", accounts, null);
 
+        long netWorthItem = check.run("POST /api/net-worth/items", "/api/net-worth/items",
+                "{\"name\":\"Item " + year + "\",\"owed\":false}").get("id").asLong();
+        check.run("PUT /api/net-worth/items/{id}", "/api/net-worth/items/" + netWorthItem,
+                "{\"name\":\"Item2 " + year + "\",\"owed\":true}");
+        check.run("PUT /api/net-worth/values", "/api/net-worth/values", "{\"values\":[{\"itemId\":" + netWorthItem
+                + ",\"date\":\"2020-02-01\",\"amount\":5.00}]}");
+        check.run("DELETE /api/net-worth/items/{id}", "/api/net-worth/items/" + netWorthItem, null);
+
         assertThat(wrong).isEmpty();
         assertThat(exercised).isEqualTo(UsageInterceptor.ACTIONS.entrySet().stream()
                 .filter(e -> e.getValue().isPresent()).map(java.util.Map.Entry::getKey)

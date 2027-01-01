@@ -5,8 +5,6 @@ import com.budget.dto.BudgetItemDTO;
 import com.budget.dto.SectionDTO;
 import com.budget.dto.YearReportDTO;
 import com.budget.model.BudgetItem;
-import com.budget.model.SavingsAccount;
-import com.budget.model.SavingsAccountEvent;
 import com.budget.model.SavingsAccountEventType;
 import com.budget.model.SavingsEvent;
 import com.budget.model.SavingsEventType;
@@ -14,7 +12,6 @@ import com.budget.model.SavingsFund;
 import com.budget.model.Transaction;
 import com.budget.model.TransactionType;
 import com.budget.repository.SavingsAccountEventRepository;
-import com.budget.repository.SavingsAccountRepository;
 import com.budget.repository.SavingsEventRepository;
 import com.budget.repository.SavingsFundRepository;
 import com.budget.repository.TransactionRepository;
@@ -45,17 +42,16 @@ public class YearReportService {
 
     private static final BigDecimal MIN_MISS = new BigDecimal("20.00");
     private static final int MIN_MISSED_MONTHS = 3;
-    private static final String OPENING_NOTE = "Initial balance";
     /** An item name such as "From Emergency Savings" or "From Buying Car Fund". */
     private static final Pattern TRANSFER_NAME =
             Pattern.compile("^from\\b.*\\b(savings?|funds?)\\b", Pattern.CASE_INSENSITIVE);
 
     private final BudgetService budgetService;
     private final TransactionRepository transactionRepository;
-    private final SavingsAccountRepository savingsAccountRepository;
     private final SavingsAccountEventRepository savingsAccountEventRepository;
     private final SavingsFundRepository savingsFundRepository;
     private final SavingsEventRepository savingsEventRepository;
+    private final NetWorthReportService netWorthReportService;
 
     /** One month of an item. Same-named items within the month are summed. */
     private static class MonthAmounts {
@@ -97,7 +93,8 @@ public class YearReportService {
 
     private record ItemMonth(ItemYear item, int month) {}
 
-    private record FundLink(SavingsEventType type, Long fundId, String fundName) {}
+    /** An expense outside the Savings section that is linked as an account deposit. */
+    private record Deposit(ItemYear item, YearReportDTO.ReportTransactionDTO row) {}
 
     @Transactional(readOnly = true)
     public YearReportDTO getYearReport(Integer year) {
@@ -145,14 +142,13 @@ public class YearReportService {
         for (Object[] row : savingsAccountEventRepository.findLinksByTransactionDateBetween(startDate, endDate)) {
             accountLinks.put((Long) row[0], (SavingsAccountEventType) row[1]);
         }
-        Map<Long, FundLink> fundLinks = new HashMap<>();
+        Map<Long, SavingsEventType> fundLinks = new HashMap<>();
         for (Object[] row : savingsEventRepository.findLinksByTransactionDateBetween(startDate, endDate)) {
-            fundLinks.put((Long) row[0], new FundLink((SavingsEventType) row[1], (Long) row[2], (String) row[3]));
+            fundLinks.put((Long) row[0], (SavingsEventType) row[1]);
         }
 
         Set<Integer> countedMonths = new HashSet<>();
-        BigDecimal paidAmount = BigDecimal.ZERO;
-        Map<Long, YearReportDTO.FundAmountDTO> paidByFund = new HashMap<>(); // null key: unknown fund
+        List<Deposit> deposits = new ArrayList<>();
         List<YearReportDTO.ReportTransactionDTO> needsLink = new ArrayList<>();
         List<YearReportDTO.ReportTransactionDTO> possibleTransfers = new ArrayList<>();
         List<YearReportDTO.ReportTransactionDTO> missingRows = new ArrayList<>();
@@ -196,22 +192,20 @@ public class YearReportService {
             countedMonths.add(counted.month());
 
             SavingsAccountEventType accountLink = accountLinks.get(transaction.getId());
-            FundLink fundLink = fundLinks.get(transaction.getId());
-            boolean fundWithdrawal = fundLink != null && fundLink.type() == SavingsEventType.WITHDRAWAL;
+            SavingsEventType fundLink = fundLinks.get(transaction.getId());
 
             // The order of these branches is the spec's treatment table
             if (expense) {
                 if (accountLink == SavingsAccountEventType.DEPOSIT) {
                     month.movedIn = month.movedIn.add(amount);
-                } else if (accountLink == SavingsAccountEventType.WITHDRAWAL || fundWithdrawal) {
-                    paidAmount = paidAmount.add(amount);
-                    Long fundId = fundWithdrawal ? fundLink.fundId() : null;
-                    YearReportDTO.FundAmountDTO fund = paidByFund.computeIfAbsent(fundId,
-                            id -> new YearReportDTO.FundAmountDTO(
-                                    id == null ? null : fundLink.fundName(), BigDecimal.ZERO));
-                    fund.setAmount(fund.getAmount().add(amount));
-                } else if (fundLink != null && fundLink.type() == SavingsEventType.DEPOSIT_ALLOCATED
-                        || item.savingsSection) {
+                    if (!item.income && !item.savingsSection) {
+                        deposits.add(new Deposit(item,
+                                row(transaction, item.sectionName, item.itemName, "PURCHASE_AS_DEPOSIT")));
+                    }
+                } else if (accountLink == SavingsAccountEventType.WITHDRAWAL
+                        || fundLink == SavingsEventType.WITHDRAWAL) {
+                    // Paid from savings: a living cost as it is, also in the Savings section
+                } else if (fundLink == SavingsEventType.DEPOSIT_ALLOCATED || item.savingsSection) {
                     month.needsLink = month.needsLink.add(amount);
                     needsLink.add(row(transaction, item.sectionName, item.itemName,
                             fundLink != null ? "FUND_ONLY" : "NO_LINK"));
@@ -256,17 +250,13 @@ public class YearReportService {
         report.setSavingsRate(earnedIncome.signum() > 0
                 ? totalSaved.divide(earnedIncome, 4, RoundingMode.HALF_UP)
                 : null);
-        report.setMovedInItems(movedItems(items, m -> m.movedIn));
-        report.setTakenOutItems(movedItems(items, m -> m.takenOut));
-
-        List<YearReportDTO.FundAmountDTO> funds = paidByFund.values().stream()
-                .filter(f -> f.getAmount().signum() != 0)
-                .sorted(Comparator.comparing((YearReportDTO.FundAmountDTO f) -> f.getName() == null)
-                        .thenComparing(YearReportDTO.FundAmountDTO::getAmount, Comparator.reverseOrder()))
-                .toList();
-        report.setPaidFromSavings(new YearReportDTO.PaidFromSavingsDTO(paidAmount, funds));
         report.setNeedsLink(group(needsLink));
         report.setPossibleTransfers(group(possibleTransfers));
+        // An item without living costs for the year is only used for transfers
+        report.setPurchasesAsDeposits(group(deposits.stream()
+                .filter(d -> d.item().ranked().signum() > 0)
+                .map(Deposit::row)
+                .toList()));
         report.setIncomeSections(sections(items, true, null));
         report.setLivingSections(sections(items, false, livingCosts));
         setPlanMisses(report, items, year, today);
@@ -275,7 +265,11 @@ public class YearReportService {
 
         if (year <= today.getYear()) {
             LocalDate balanceDate = year == today.getYear() ? today : endDate;
-            report.setSavingsBalance(savingsBalance(startDate, balanceDate, year < today.getYear()));
+            YearReportDTO.NetWorthReportDTO netWorth =
+                    netWorthReportService.netWorth(year, startDate.minusDays(1), balanceDate, today);
+            report.setNetWorth(netWorth);
+            report.setSavingsGoals(netWorthReportService.savingsGoals(startDate.minusDays(1), balanceDate,
+                    netWorth == null ? null : netWorth.getSavings()));
             report.setEmergencyFund(emergencyFund(year, balanceDate, today, items, countedMonths));
         }
         return report;
@@ -286,12 +280,12 @@ public class YearReportService {
      * like it.
      */
     private static String possibleTransferReason(String itemName, SavingsAccountEventType accountLink,
-                                                 FundLink fundLink) {
+                                                 SavingsEventType fundLink) {
         boolean transferName = TRANSFER_NAME.matcher(itemName.trim()).find();
         if (accountLink == SavingsAccountEventType.DEPOSIT) {
             return transferName ? "LINKED_AS_DEPOSIT" : null;
         }
-        if (fundLink != null && fundLink.type() == SavingsEventType.WITHDRAWAL) {
+        if (fundLink == SavingsEventType.WITHDRAWAL) {
             return "FUND_ONLY";
         }
         if (!transferName) {
@@ -312,16 +306,6 @@ public class YearReportService {
                 .map(YearReportDTO.ReportTransactionDTO::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         return new YearReportDTO.TransactionGroupDTO(amount, rows);
-    }
-
-    private static List<YearReportDTO.MovedItemDTO> movedItems(Map<String, ItemYear> items,
-                                                               Function<MonthAmounts, BigDecimal> amount) {
-        return items.values().stream()
-                .map(i -> new YearReportDTO.MovedItemDTO(i.sectionName, i.itemName, i.sum(amount), i.savingsSection))
-                .filter(i -> i.getAmount().signum() != 0)
-                .sorted(Comparator.comparing(YearReportDTO.MovedItemDTO::getAmount, Comparator.reverseOrder())
-                        .thenComparing(YearReportDTO.MovedItemDTO::getItemName, String.CASE_INSENSITIVE_ORDER))
-                .toList();
     }
 
     /** Ranked sections with their items. Shares are of living costs, and null for income. */
@@ -436,61 +420,6 @@ public class YearReportService {
         }
         boolean onlySaving = item.sum(m -> m.movedIn.add(m.needsLink)).signum() > 0 && item.ranked().signum() == 0;
         return item.savingsSection || onlySaving ? "SAVINGS" : "LIVING";
-    }
-
-    /**
-     * Balances of the active accounts on Jan 1 and the end date, worked back from the current balances.
-     * An opening balance is never taken off, so it counts as if it had always been there.
-     */
-    private YearReportDTO.SavingsBalanceDTO savingsBalance(LocalDate startDate, LocalDate endDate, boolean pastYear) {
-        List<SavingsAccount> accounts = savingsAccountRepository.findAllByIsActiveTrueOrderByNameAsc();
-        if (accounts.isEmpty()) {
-            return null;
-        }
-        List<SavingsAccountEvent> events = savingsAccountEventRepository.findAllOfActiveAccounts();
-        if (pastYear && events.stream().noneMatch(e -> !e.getEventDate().isAfter(endDate))) {
-            return null;
-        }
-
-        BigDecimal end = accounts.stream()
-                .map(SavingsAccount::getBalance)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal linkedChange = BigDecimal.ZERO;
-        BigDecimal otherChange = BigDecimal.ZERO;
-        List<YearReportDTO.AssumedOpeningDTO> openings = new ArrayList<>();
-        Set<Long> seenAccounts = new HashSet<>();
-
-        // Events arrive by id, so the first one seen for an account is its first event
-        for (SavingsAccountEvent event : events) {
-            boolean first = seenAccounts.add(event.getAccount().getId());
-            boolean deposit = event.getEventType() == SavingsAccountEventType.DEPOSIT;
-            if (first && deposit && event.getTransaction() == null && OPENING_NOTE.equals(event.getNote())) {
-                if (!event.getEventDate().isBefore(startDate)) {
-                    openings.add(new YearReportDTO.AssumedOpeningDTO(
-                            event.getAccount().getName(), event.getEventDate(), event.getAmount()));
-                }
-                continue;
-            }
-            BigDecimal signed = deposit ? event.getAmount() : event.getAmount().negate();
-            if (event.getEventDate().isAfter(endDate)) {
-                end = end.subtract(signed);
-            } else if (!event.getEventDate().isBefore(startDate)) {
-                if (event.getTransaction() != null) {
-                    linkedChange = linkedChange.add(signed);
-                } else {
-                    otherChange = otherChange.add(signed);
-                }
-            }
-        }
-
-        openings.sort(Comparator.comparing(YearReportDTO.AssumedOpeningDTO::getOpenedOn)
-                .thenComparing(YearReportDTO.AssumedOpeningDTO::getAccountName, String.CASE_INSENSITIVE_ORDER));
-        BigDecimal change = linkedChange.add(otherChange);
-        boolean hasRemovedAccounts = savingsAccountRepository.findAll().stream()
-                .anyMatch(a -> !Boolean.TRUE.equals(a.getIsActive()));
-
-        return new YearReportDTO.SavingsBalanceDTO(endDate, end.subtract(change), end, change,
-                linkedChange, otherChange, openings, hasRemovedAccounts);
     }
 
     private YearReportDTO.EmergencyFundDTO emergencyFund(int year, LocalDate endDate, LocalDate today,

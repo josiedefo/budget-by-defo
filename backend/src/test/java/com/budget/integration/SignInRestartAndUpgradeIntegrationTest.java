@@ -105,6 +105,18 @@ class SignInRestartAndUpgradeIntegrationTest {
         List<Map<String, Object>> schemaAfter = new java.util.ArrayList<>(jdbc.queryForList(columns));
         assertThat(schemaAfter.removeIf(column -> "SAVINGS_ACCOUNT".equalsIgnoreCase((String) column.get("table_name"))
                 && "IS_EXTERNAL".equalsIgnoreCase((String) column.get("column_name")))).isTrue();
+        // Likewise the two new net worth tables (024): exactly these columns, both tables empty.
+        List<String> netWorthColumns = schemaAfter.stream()
+                .filter(c -> ((String) c.get("table_name")).toUpperCase().startsWith("NET_WORTH_"))
+                .map(c -> (c.get("table_name") + "." + c.get("column_name")).toUpperCase())
+                .toList();
+        assertThat(netWorthColumns).containsExactlyInAnyOrder("NET_WORTH_ITEM.ID", "NET_WORTH_ITEM.NAME",
+                "NET_WORTH_ITEM.IS_OWED", "NET_WORTH_ITEM.CREATED_AT", "NET_WORTH_VALUE.ID",
+                "NET_WORTH_VALUE.ITEM_ID", "NET_WORTH_VALUE.VALUE_DATE", "NET_WORTH_VALUE.AMOUNT");
+        schemaAfter.removeIf(c -> "NET_WORTH_ITEM".equalsIgnoreCase((String) c.get("table_name"))
+                || "NET_WORTH_VALUE".equalsIgnoreCase((String) c.get("table_name")));
+        assertThat(jdbc.queryForObject("select count(*) from net_worth_item", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from net_worth_value", Integer.class)).isZero();
         assertThat(schemaAfter).isEqualTo(schemaBefore).isNotEmpty();
         assertThat(jdbc.queryForList("select * from budget")).isEqualTo(dataBefore).hasSize(1);
         assertThat(jdbc.queryForObject("select count(*) from spring_session", Integer.class)).isZero();

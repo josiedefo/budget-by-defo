@@ -22,9 +22,9 @@ const style = yearReportSource.slice(yearReportSource.indexOf('<style'))
 const row = (id, type, reason) => ({ id, date: '2024-01-05', merchant: `Shop ${id}`, type, amount: 10,
   sectionName: 'Income', itemName: 'From savings', reason })
 
-/** All three lines, with money in and money out in the lists, and a row that gets the chip. */
+/** All four lines, with money in and money out in the lists. */
 const data = () => fixtureE({
-  movedInItems: [{ sectionName: 'Misc', itemName: 'Transfer', amount: 250, inSavingsSection: false }],
+  purchasesAsDeposits: { amount: 10, transactions: [row(3, 'EXPENSE', 'PURCHASE_AS_DEPOSIT')] },
   missing: { count: 2, moneyOut: 10, moneyIn: 0, noCategoryCount: 1, transactions: [row(1, 'EXPENSE', 'NO_ITEM')] },
   possibleTransfers: { amount: 10, transactions: [row(2, 'INCOME', 'FUND_ONLY')] }
 })
@@ -57,7 +57,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  wrapper.unmount()
+  wrapper?.unmount()
   document.body.innerHTML = ''
 })
 
@@ -143,42 +143,54 @@ describe('Load error colours', () => {
     expect(budgetApi.getYearReport).toHaveBeenCalledTimes(2)
     expect(budgetApi.getYearReport).toHaveBeenLastCalledWith(2024)
     expect(wrapper.text()).not.toContain('Unable to load')
-    expect(wrapper.text()).toContain('Did we get ahead?')
-  })
-})
-
-describe('"Not under Savings" chip colours', () => {
-  it('the label takes the body text colour and reaches 4.5:1 on the chip background', async () => {
-    await showReport()
-    const chip = wrapper.find('.v-chip')
-    expect(chip.classes()).toEqual(expect.arrayContaining(['text-warning', 'v-chip--variant-tonal']))
-    const label = chip.find('.text-high-emphasis')
-    expect(label.text()).toBe('Not under Savings')
-    expect(chip.text().trim()).toBe('Not under Savings')
-    expect(chip.element.tagName).toBe('SPAN')
-    expect(chip.attributes('tabindex')).toBeUndefined()
-
-    // the chip sits on a card, so its tint is over the surface colour
-    const { colors, variables } = vuetify.theme.current.value
-    const background = over(rgb(colors.warning), rgb(colors.surface), variables['activated-opacity'])
-    const colour = over(rgb(colors['on-background']), background, variables['high-emphasis-opacity'])
-    expect(contrast(colour, background)).toBeGreaterThanOrEqual(4.5)
+    expect(wrapper.text()).toContain('Income and living costs')
   })
 })
 
 describe('Warning-coloured elements', () => {
   it('none on the full report holds text in the warning colour', async () => {
     await showReport()
-    // the box and the chip are both there, so the check has something to look at
+    // the box is there, so the check has something to look at
     expect(wrapper.findAll('.text-warning').map(e => e.classes().find(c => /^v-(alert|chip)$/.test(c))))
-      .toEqual(['v-alert', 'v-chip'])
+      .toEqual(['v-alert'])
     expect(textInWarningColour()).toEqual([])
   })
 
   it('the check does find warning-coloured text', async () => {
     await showReport()
-    wrapper.find('.v-chip .text-high-emphasis').element.classList.remove('text-high-emphasis')
-    expect(textInWarningColour()).toEqual(['Not under Savings'])
+    wrapper.find('.v-alert .text-high-emphasis').element.classList.remove('text-high-emphasis')
+    expect(textInWarningColour()).toContain('To fix')
+  })
+})
+
+describe('AC-42 / AC-68: the green and red of "Income and living costs"', () => {
+  const ownColour = name => style.match(new RegExp(`\\n\\.${name} \\{\\s*color: (#[0-9a-fA-F]{6});`))?.[1]
+
+  it('both are the component\'s own colours, green and red, with at least 4.5:1 on white and on the card', () => {
+    const { colors } = vuetify.theme.current.value
+    for (const [name, strongest] of [['green', 1], ['red', 0]]) {
+      const colour = ownColour(name)
+      expect(colour, `scoped rule for .${name}`).toBeTruthy()
+      const channels = rgb(colour)
+      expect(channels.indexOf(Math.max(...channels)), `.${name} is ${name}`).toBe(strongest)
+      expect(contrast(channels, rgb('#ffffff')), `${name} on white`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(channels, rgb(colors.surface)), `${name} on the card`).toBeGreaterThanOrEqual(4.5)
+      // no Vuetify rule of the same name competes with it
+      expect(vuetifyCss).not.toMatch(new RegExp(`(^|[\\s,}])\\.${name}\\s*[{,]`))
+    }
+  })
+
+  it('the amounts carry the class and the scope attribute of those rules, and no theme colour', async () => {
+    await showReport()
+    const [income, livingCosts, , saved] = wrapper.findAll('.calculation .value')
+    expect(income.classes()).toContain('green')
+    expect(livingCosts.classes()).toContain('red')
+    expect(saved.classes()).toContain('green')
+    for (const amount of [income, livingCosts, saved]) {
+      expect(Object.keys(amount.attributes()).some(a => a.startsWith('data-v-'))).toBe(true)
+      expect(amount.classes().filter(c => /success|error/.test(c))).toEqual([])
+      expect(amount.attributes('style') ?? '').not.toContain('color')
+    }
   })
 })
 
@@ -236,6 +248,6 @@ describe('"To fix" box colours', () => {
   it('"View" and "Show" take the same font', () => {
     expect(style).toMatch(/\.to-fix :deep\(\.v-btn\) \{\s*font: inherit;/)
     const names = wrapper.find('.to-fix').findAll('.fix-line .v-btn').map(b => b.text())
-    expect(names).toEqual(['View', 'Hide', 'Hide', 'Hide'])
+    expect(names).toEqual(['View', 'Hide', 'Hide', 'Hide', 'Hide'])
   })
 })

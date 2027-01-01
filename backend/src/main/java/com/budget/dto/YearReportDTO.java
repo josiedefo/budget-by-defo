@@ -21,13 +21,12 @@ public class YearReportDTO {
     private BigDecimal takenOut;
     private BigDecimal totalSaved;
     private BigDecimal savingsRate; // null when income is zero or less
-    private SavingsBalanceDTO savingsBalance;
+    private NetWorthReportDTO netWorth; // null for a future year, and for a past year with nothing up to its end
     private EmergencyFundDTO emergencyFund;
-    private List<MovedItemDTO> movedInItems;
-    private List<MovedItemDTO> takenOutItems;
-    private PaidFromSavingsDTO paidFromSavings;
+    private SavingsGoalsDTO savingsGoals; // null for a future year and without goals
     private TransactionGroupDTO needsLink;
     private TransactionGroupDTO possibleTransfers;
+    private TransactionGroupDTO purchasesAsDeposits;
     private List<ReportSectionDTO> incomeSections;
     private List<ReportSectionDTO> livingSections;
     private List<PlanMissDTO> plansTooLow;
@@ -37,24 +36,37 @@ public class YearReportDTO {
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class SavingsBalanceDTO {
+    public static class NetWorthReportDTO {
+        private LocalDate startDate;
         private LocalDate endDate;
-        private BigDecimal start;
+        private NetWorthSavingsDTO savings; // null without counted accounts
+        private List<NetWorthRowDTO> items;
+        private BigDecimal start; // null when unknown
         private BigDecimal end;
         private BigDecimal change;
-        private BigDecimal linkedChange;
-        private BigDecimal otherChange;
-        private List<AssumedOpeningDTO> assumedOpenings;
-        private Boolean hasRemovedAccounts;
     }
 
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class AssumedOpeningDTO {
-        private String accountName;
-        private LocalDate openedOn;
-        private BigDecimal amount;
+    public static class NetWorthSavingsDTO {
+        private BigDecimal start;
+        private BigDecimal end;
+        private BigDecimal change;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class NetWorthRowDTO {
+        private Long id;
+        private String name;
+        private Boolean owed;
+        private BigDecimal start; // positive, also when owed
+        private LocalDate startValueDate;
+        private BigDecimal end;
+        private LocalDate endValueDate;
+        private BigDecimal change; // the effect on net worth
     }
 
     @Data
@@ -73,27 +85,36 @@ public class YearReportDTO {
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class MovedItemDTO {
-        private String sectionName;
-        private String itemName;
-        private BigDecimal amount;
-        private Boolean inSavingsSection;
+    public static class SavingsGoalsDTO {
+        private List<GoalDTO> goals;
+        private NotInFundDTO notInFund; // null without counted accounts or net worth
+    }
+
+    /** Over the report year: start + setAside - used - released = left. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class GoalDTO {
+        private Long fundId;
+        private String name;
+        private Boolean closed; // on or before the end date
+        private Boolean deleted;
+        private BigDecimal start;
+        private BigDecimal deposits;
+        private BigDecimal movedIn;
+        private BigDecimal movedOut;
+        private BigDecimal setAside; // deposits + movedIn - movedOut
+        private BigDecimal used;
+        private BigDecimal released;
+        private BigDecimal left;
     }
 
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class PaidFromSavingsDTO {
-        private BigDecimal amount;
-        private List<FundAmountDTO> funds;
-    }
-
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class FundAmountDTO {
-        private String name; // null when the fund is unknown
-        private BigDecimal amount;
+    public static class NotInFundDTO {
+        private BigDecimal start;
+        private BigDecimal end;
     }
 
     @Data
@@ -115,7 +136,8 @@ public class YearReportDTO {
         private BigDecimal amount;
         private String sectionName;
         private String itemName;
-        private String reason; // NO_ITEM, WRONG_MONTH, FUND_ONLY, NO_LINK, POSSIBLE_TRANSFER or LINKED_AS_DEPOSIT
+        // NO_ITEM, WRONG_MONTH, FUND_ONLY, NO_LINK, POSSIBLE_TRANSFER, LINKED_AS_DEPOSIT or PURCHASE_AS_DEPOSIT
+        private String reason;
     }
 
     @Data

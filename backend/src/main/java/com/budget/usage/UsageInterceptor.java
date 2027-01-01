@@ -68,7 +68,11 @@ public class UsageInterceptor implements HandlerInterceptor {
             fixed("POST /api/savings/events/link-transaction", UsageAction.FUND_LINKED),
             fixed("POST /api/savings/events/bulk-link-budget-item", UsageAction.FUND_ITEM_BULK_LINKED),
             fixed("POST /api/savings/events/bulk-link-transactions", UsageAction.FUND_SELECTION_BULK_LINKED),
-            entry("DELETE /api/savings/events/{id}", BY_SERVICE));
+            entry("DELETE /api/savings/events/{id}", BY_SERVICE),
+            fixed("POST /api/net-worth/items", UsageAction.NET_WORTH_ITEM_ADDED),
+            fixed("PUT /api/net-worth/items/{id}", UsageAction.NET_WORTH_ITEM_EDITED),
+            fixed("DELETE /api/net-worth/items/{id}", UsageAction.NET_WORTH_ITEM_DELETED),
+            fixed("PUT /api/net-worth/values", UsageAction.NET_WORTH_VALUES_SAVED));
 
     private final UsageRecorder recorder;
 

@@ -45,3 +45,5 @@ databaseChangeLog:
       file: db/changelog/022-create-spring-session-tables.yaml
   - include:
       file: db/changelog/023-add-is-external-to-savings-account.yaml
+  - include:
+      file: db/changelog/024-create-net-worth-tables.yaml
